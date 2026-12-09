@@ -1,0 +1,12 @@
+{
+  "name": "tateti-multijugador",
+  "version": "0.1.0",
+  "description": "Tateti multijugador online (modo clásico)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

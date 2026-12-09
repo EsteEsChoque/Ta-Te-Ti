@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tateti online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=UnifrakturCook:wght@700&family=Pirata+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="burn" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="8" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<canvas id="bg" aria-hidden="true"></canvas>
+<button id="settingsBtn" data-i18n-aria="settings.title" aria-label="Ajustes">⚙</button>
+
+<main>
+  <h1>TATETI</h1>
+
+  <section id="home" class="panel screen">
+    <div class="stack">
+      <button class="primary big" id="goCreate" data-i18n="home.create"></button>
+      <button class="big" id="goJoin" data-i18n="home.join"></button>
+      <button class="big" id="goLocal" data-i18n="home.local"></button>
+      <button class="big" id="goAi" data-i18n="home.ai"></button>
+    </div>
+  </section>
+
+  <section id="setup" class="panel screen hidden">
+    <div class="top"><button class="back" data-back data-i18n="back"></button><h2 id="setupTitle"></h2></div>
+    <div class="label" data-i18n="setup.ai"></div>
+    <div class="seg" id="aiDiffs"></div>
+    <div class="label" data-i18n="setup.size"></div>
+    <div class="seg" id="sizes"></div>
+    <div class="label" data-i18n="setup.mode"></div>
+    <div class="modes" id="modes"></div>
+    <div class="label" data-i18n="setup.time"></div>
+    <div class="seg time" id="times"></div>
+    <p class="hint" data-i18n="setup.timeHint"></p>
+    <label class="check hidden" id="pubRow"><input type="checkbox" id="pubChk" checked>
+      <span><span data-i18n="public.title"></span><small data-i18n="public.desc"></small></span></label>
+    <div class="row" style="margin-top:16px"><button class="primary big" id="setupGo" style="width:100%"></button></div>
+  </section>
+
+  <section id="joinScr" class="panel screen hidden">
+    <div class="top"><button class="back" data-back data-i18n="back"></button><h2 data-i18n="join.title"></h2></div>
+    <div class="label" data-i18n="join.withCode"></div>
+    <div class="row">
+      <input id="joinCode" maxlength="4" data-i18n-ph="join.placeholder" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="primary" id="join" data-i18n="join.go"></button>
+    </div>
+    <div class="label" style="display:flex;justify-content:space-between;align-items:center"><span data-i18n="join.rooms"></span>
+      <button class="back" id="refresh" style="padding:4px 10px;font-size:12px" data-i18n="join.refresh"></button></div>
+    <div class="modes" id="roomList"></div>
+  </section>
+
+  <section id="game" class="panel screen hidden">
+    <div class="arena">
+      <div id="castSelf" class="cast cast-self">
+        <div class="bubble" id="spraySelf"></div>
+        <div class="cast-hit"><div class="cast-move"><div class="cast-breath" id="spriteSelf"></div></div></div>
+        <span class="cast-name" data-i18n="char.you"></span>
+      </div>
+
+      <div class="game-layout">
+        <div class="game-side">
+          <div id="modeBadge"><span id="modeName"></span><span id="modeMeta"></span></div>
+          <div id="code"><span id="codeLabel"></span> <b id="codeText"></b> <span id="codeExtra"></span></div>
+          <p id="info"></p>
+          <p id="notice"></p>
+          <p id="status"></p>
+          <div id="timer" class="hidden"><div class="t" id="timerText"></div><div class="bar"><i id="timerBar"></i></div></div>
+          <p id="score"></p>
+          <p id="event"></p>
+          <div id="minebar"><button id="mineBtn"></button></div>
+          <div class="actions">
+            <button id="rematch" class="hidden primary" data-i18n="btn.rematch"></button>
+            <button id="reconfig" class="hidden" data-i18n="btn.reconfig"></button>
+            <button id="leave"></button>
+          </div>
+          <p id="hostHint" class="off" data-i18n="hint.hostOnly"></p>
+        </div>
+
+        <div class="game-main">
+          <div class="boardwrap"><div id="board"></div></div>
+        </div>
+      </div>
+
+      <div id="castRival" class="cast cast-rival">
+        <div class="bubble" id="sprayRival"></div>
+        <div class="cast-hit"><div class="cast-move"><div class="cast-breath" id="spriteRival"></div></div></div>
+        <span class="cast-name" data-i18n="char.rival"></span>
+      </div>
+    </div>
+  </section>
+
+  <div id="error"></div>
+  <p id="version">v8</p>
+</main>
+
+<div id="settings" class="overlay hidden" role="dialog" aria-modal="true">
+  <div class="card">
+    <div class="top"><h2 data-i18n="settings.title"></h2><button class="back" id="settingsClose" data-i18n="settings.close"></button></div>
+    <div class="label" data-i18n="settings.lang"></div>
+    <div class="seg" id="langs"></div>
+    <div class="label" data-i18n="settings.theme"></div>
+    <div class="seg" id="themes"></div>
+    <div class="label" data-i18n="settings.music"></div>
+    <div class="vol"><button id="muteBtn"></button><input type="range" id="vol" min="0" max="100" step="1" aria-label="Volumen"></div>
+    <div id="volLabel"></div>
+  </div>
+</div>
+
+<script src="game.js"></script>
+<script src="i18n.js"></script>
+<script src="audio.js"></script>
+<script src="bg.js"></script>
+<script src="sprites.js"></script>
+<script src="stage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

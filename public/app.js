@@ -1,0 +1,688 @@
+// Tateti: lógica del cliente (pantallas, conexión, tablero, ajustes).
+const $ = id => document.getElementById(id);
+const t = (k, v) => I18N.t(k, v);
+const TIMES = (window.Game && Game.TIMES) || [0, 1, 2, 3, 4, 5];
+const AI_DIFFS = (window.Game && Game.AI_DIFFS) || ['easy', 'normal', 'impossible'];
+
+// ---------- Preferencias guardadas en el navegador ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('tateti.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('tateti.' + k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } },
+};
+const THEMES = ['dark', 'neon', 'paper', 'roman', 'medieval'];
+const prefs = {
+  lang: store.get('lang', I18N.detect()),
+  theme: store.get('theme', 'dark'),
+  vol: store.get('vol', 50),
+  muted: store.get('muted', false),
+};
+if (!I18N.dict[prefs.lang]) prefs.lang = 'es';
+if (!THEMES.includes(prefs.theme)) prefs.theme = 'dark';
+
+const isSuperGame = g => !!(g && (g.isSuper || g.size === 'super' || g.mode === 'super'));
+const gridSizeOf = g => (g && g.gridSize) || (typeof g?.size === 'number' ? g.size : 3);
+const sizeLabel = (mode, size) => (size === 'super' || mode === 'super') ? '3x3x3' : `${size}x${size}`;
+const modeName = key => t('mode.' + key);
+const modeDesc = (key, size) => t('mode.' + key + '.d', { n: (typeof size === 'number' ? size : 3) + 1 });
+const errText = code => { const s = t('err.' + code); return s === 'err.' + code ? code : s; };
+
+const BOARD_CHOICES = [3, 4, 5, 'super'];
+const GRID_MODE_KEYS = ((window.Game && Game.MODES) || ['classic', 'gravity', 'limit', 'mine', 'blocks', 'earthquake'])
+  .filter(m => m !== 'super');
+
+// ---------- Helpers compartidos de UI y estado ----------
+let ws = null, you = null, last = null, inRoom = false;
+let local = false, lg = null, localCfg = null;
+let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null;
+let placingMine = false, pendingMine = null;
+let listTimer = null, roomsCache = null;
+let builtKey = null;
+const cells = [];
+
+function clearMine() { placingMine = false; pendingMine = null; }
+function rerender() {
+  if (local) renderLocal();
+  else if (last) render(last);
+}
+function fillButtons(el, items, htmlFn, isOn, onSelect) {
+  el.innerHTML = '';
+  items.forEach(item => {
+    const b = document.createElement('button');
+    b.innerHTML = htmlFn(item);
+    b.className = isOn(item) ? 'on' : '';
+    b.onclick = () => onSelect(item);
+    el.appendChild(b);
+  });
+}
+
+// ---------- Pantallas ----------
+const SCREENS = ['home', 'setup', 'joinScr', 'game'];
+let currentScreen = null;
+function show(name) {
+  if (name === currentScreen) return;
+  currentScreen = name;
+  SCREENS.forEach(n => $(n).classList.toggle('hidden', n !== name));
+  document.body.classList.toggle('ingame', name === 'game');
+  document.body.dataset.screen = name;
+  window.scrollTo(0, 0);
+  Background.setActive(name !== 'game');
+  showError('');
+}
+
+function showError(text, sticky) {
+  $('error').textContent = text || '';
+  if (text && !sticky) setTimeout(() => { if ($('error').textContent === text) $('error').textContent = ''; }, 3500);
+}
+window.addEventListener('error', e => showError(t('net.generic', { m: e.message }), true));
+window.addEventListener('unhandledrejection', e => showError(t('net.generic', { m: (e.reason && e.reason.message) || e.reason }), true));
+
+// ---------- Selector de modo / tamaño / tiempo / IA ----------
+let pick = Object.assign({ mode: 'classic', size: 3, time: 0, aiDiff: 'impossible' }, store.get('pick', {}));
+if (pick.mode === 'super') { pick.size = 'super'; pick.mode = 'classic'; }
+if (!GRID_MODE_KEYS.includes(pick.mode)) pick.mode = 'classic';
+if (!BOARD_CHOICES.includes(pick.size)) pick.size = 3;
+if (!TIMES.includes(pick.time)) pick.time = 0;
+if (!AI_DIFFS.includes(pick.aiDiff)) pick.aiDiff = 'impossible';
+let setupFor = 'online'; // 'online' | 'local' | 'ai' | 'reconfig'
+
+function renderSetup() {
+  const showAi = setupFor === 'ai' || (setupFor === 'reconfig' && aiMode);
+  const aiRow = $('aiDiffs');
+  const aiLabel = aiRow ? aiRow.previousElementSibling : null;
+  if (aiRow) aiRow.classList.toggle('hidden', !showAi);
+  if (aiLabel) aiLabel.classList.toggle('hidden', !showAi);
+  if (aiRow && showAi) {
+    fillButtons(aiRow, AI_DIFFS, d => t('ai.' + d), d => pick.aiDiff === d, d => { pick.aiDiff = d; savePick(); renderSetup(); });
+  }
+
+  const sizesEl = $('sizes');
+  sizesEl.classList.remove('disabled');
+  fillButtons(
+    sizesEl,
+    BOARD_CHOICES,
+    c => c === 'super' ? modeName('super') : `${c}x${c}`,
+    c => pick.size === c,
+    c => { pick.size = c; savePick(); renderSetup(); }
+  );
+
+  const displaySize = pick.size === 'super' ? 3 : pick.size;
+  const modesEl = $('modes');
+  modesEl.classList.remove('disabled');
+  fillButtons(
+    modesEl,
+    GRID_MODE_KEYS,
+    k => `${modeName(k)}<small>${modeDesc(k, displaySize)}</small>`,
+    k => pick.mode === k,
+    k => { pick.mode = k; savePick(); renderSetup(); }
+  );
+
+  fillButtons(
+    $('times'),
+    TIMES,
+    n => n === 0 ? t('time.none') : t('time.n', { n }),
+    n => pick.time === n,
+    n => { pick.time = n; savePick(); renderSetup(); }
+  );
+
+  $('setupTitle').textContent = t('setup.t.' + setupFor);
+  $('setupGo').textContent = t('setup.go.' + setupFor);
+}
+const savePick = () => store.set('pick', pick);
+
+function openSetup(kind) {
+  setupFor = kind;
+  if (kind === 'reconfig' && last) {
+    const wasSuper = isSuperGame(last.game);
+    pick = {
+      mode: GRID_MODE_KEYS.includes(last.game.mode) ? last.game.mode : 'classic',
+      size: wasSuper ? 'super' : gridSizeOf(last.game),
+      time: last.game.timeLimit || 0,
+      aiDiff: aiMode ? aiDiff : pick.aiDiff,
+    };
+  }
+  $('pubRow').classList.toggle('hidden', kind !== 'online');
+  renderSetup();
+  show('setup');
+}
+
+// ---------- Conexión (online) ----------
+function clearAiTimer() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+function stopListing() { clearInterval(listTimer); listTimer = null; }
+function closeSocket() {
+  clearAiTimer();
+  stopListing();
+  if (ws) { ws.onclose = null; ws.onerror = null; try { ws.close(); } catch { /* ya cerrado */ } }
+  ws = null; inRoom = false;
+}
+
+function connect(onOpen) {
+  closeSocket();
+  if (location.protocol === 'file:') return showError(t('net.file'), true);
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const sock = new WebSocket(`${proto}://${location.host}`);
+  ws = sock;
+  let opened = false;
+  sock.onopen = () => { opened = true; onOpen(); };
+  sock.onmessage = e => handle(JSON.parse(e.data));
+  sock.onclose = () => { if (ws === sock) showError(t(opened ? 'net.lost' : 'net.fail')); };
+}
+function withSocket(fn) { if (ws && ws.readyState === 1) fn(); else connect(fn); }
+const sendMsg = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+
+function handle(m) {
+  if (m.type === 'error') {
+    showError(errText(m.error));
+    if (!inRoom) sendMsg({ type: 'list' });
+    return;
+  }
+  if (m.type === 'rooms') { roomsCache = m.rooms; return renderRooms(m.rooms); }
+  if (m.type === 'state') { inRoom = true; stopListing(); render(m); }
+}
+
+// ---------- Lista de salas abiertas ----------
+function renderRooms(list) {
+  const box = $('roomList');
+  box.innerHTML = '';
+  if (!list) { box.innerHTML = `<p>${t('join.searching')}</p>`; return; }
+  if (!list.length) { box.innerHTML = `<p>${t('join.none')}</p>`; return; }
+  list.forEach(r => {
+    const b = document.createElement('button');
+    const sup = r.size === 'super' || r.mode === 'super';
+    const win = sup ? '' : ` · ${t('meta.line', { s: '', k: r.winLen }).replace(/^\s*·\s*/, '')}`;
+    const time = r.time ? ` · ⏱ ${t('time.n', { n: r.time })}` : '';
+    b.innerHTML = `${modeName(r.mode)} ${sizeLabel(r.mode, r.size)}${win}${time}<small>${modeDesc(r.mode, sup ? 3 : r.size)}</small>`;
+    b.onclick = () => joinRoom(r.code);
+    box.appendChild(b);
+  });
+}
+function openJoin() {
+  $('joinCode').value = '';
+  roomsCache = null; renderRooms(null);
+  show('joinScr');
+  local = false; aiMode = false;
+  withSocket(() => sendMsg({ type: 'list' }));
+  stopListing();
+  listTimer = setInterval(() => sendMsg({ type: 'list' }), 3000);
+}
+function joinRoom(code) { local = false; aiMode = false; withSocket(() => sendMsg({ type: 'join', code })); }
+
+// ---------- Tiempo por turno ----------
+let deadline = null, timerLimit = 0;
+function setDeadline(ms, limit) {
+  deadline = ms == null ? null : performance.now() + ms;
+  timerLimit = limit || 0;
+  updateTimer();
+}
+function updateTimer() {
+  const box = $('timer');
+  const hasClock = !!(last && last.game && last.game.timeLimit);
+  if (!hasClock) { box.classList.add('hidden'); box.style.visibility = ''; return; }
+  box.classList.remove('hidden');
+  if (deadline == null || !timerLimit) { box.style.visibility = 'hidden'; return; }
+  box.style.visibility = 'visible';
+  const rem = Math.max(0, deadline - performance.now());
+  $('timerBar').style.width = Math.min(100, (rem / (timerLimit * 1000)) * 100) + '%';
+  $('timerText').textContent = `⏱ ${(rem / 1000).toFixed(1)}s`;
+  box.classList.toggle('low', rem <= timerLimit * 340);
+}
+setInterval(() => {
+  updateTimer();
+  if (local && deadline != null && performance.now() >= deadline) localTimeout();
+}, 50);
+
+function localTimeout() {
+  deadline = null;
+  if (!lg || lg.winner || lg.draw || (aiMode && lg.turn === aiSide)) return;
+  Game.playTimeout(lg);
+  clearMine();
+  afterLocalMove();
+}
+
+// ---------- Acciones (online, local o vs. máquina) ----------
+const isAiTurn = () => !!(local && aiMode && lg && !lg.winner && !lg.draw && lg.turn === aiSide);
+
+function scheduleAiMove() {
+  clearAiTimer();
+  if (!isAiTurn()) return;
+  aiTimer = setTimeout(() => {
+    aiTimer = null;
+    if (!isAiTurn() || typeof Game.chooseAiMove !== 'function') return;
+    const move = Game.chooseAiMove(lg, aiSide, aiDiff);
+    if (move && Game.play(lg, aiSide, move).ok) {
+      clearMine();
+      afterLocalMove();
+    }
+  }, aiDiff === 'impossible' ? 180 : 280);
+}
+
+function initLocalGame(config) {
+  lg = Game.newGame(config);
+  localCfg = { mode: lg.mode, size: lg.size, boardType: lg.isSuper ? 'super' : 'grid', time: lg.timeLimit };
+  clearMine();
+  builtKey = null;
+  afterLocalMove();
+}
+
+function act(msg) {
+  if (!local) return sendMsg(msg);
+  if (msg.type === 'move') {
+    if (isAiTurn()) return;
+    const r = Game.play(lg, lg.turn, msg);
+    if (!r.ok) return showError(errText(r.error));
+    afterLocalMove();
+  } else if (msg.type === 'rematch') {
+    clearAiTimer();
+    initLocalGame(localCfg);
+  }
+}
+function afterLocalMove() {
+  clearAiTimer();
+  if (lg.timeLimit && !lg.winner && !lg.draw && !isAiTurn()) setDeadline(lg.timeLimit * 1000, lg.timeLimit);
+  else setDeadline(null, 0);
+  renderLocal();
+  scheduleAiMove();
+}
+function renderLocal() {
+  const viewer = aiMode ? 'X' : lg.turn;
+  const g = Game.viewFor(lg, viewer);
+  if (!aiMode) g.myMine = null;
+  render({ you: viewer, code: null, game: g, opponentConnected: true, isHost: true, public: false, notice: null, timer: null });
+}
+function startLocal(config, opts = {}) {
+  if (typeof Game === 'undefined') return showError(t('net.nogame'), true);
+  closeSocket();
+  local = true;
+  aiMode = !!opts.ai;
+  aiSide = opts.aiSide || 'O';
+  aiDiff = AI_DIFFS.includes(opts.aiDiff) ? opts.aiDiff : 'impossible';
+  initLocalGame(config);
+}
+function tryLeave() {
+  const g = last && last.game;
+  const playing = !!g && !(g.winner || g.draw) && (local || last.opponentConnected);
+  if (playing && !confirm(t(local ? 'confirm.local' : 'confirm.online'))) return;
+  leaveGame();
+}
+function leaveGame() {
+  closeSocket();
+  local = false; aiMode = false; lg = null; last = null; builtKey = null;
+  clearMine(); setDeadline(null, 0);
+  if (window.Stage) Stage.reset();
+  show('home');
+}
+
+// ---------- Tablero ----------
+function makeCellButton(mode, onClick, onHover) {
+  const c = document.createElement('button');
+  c.className = 'cell';
+  c.onclick = onClick;
+  if (mode === 'gravity' && onHover) {
+    c.onmouseenter = () => onHover(true);
+    c.onmouseleave = () => onHover(false);
+  }
+  return c;
+}
+
+function build(game) {
+  const sup = isSuperGame(game);
+  const gSize = gridSizeOf(game);
+  const key = `${sup ? 'super' : 'grid'}:${game.mode}:${gSize}`;
+  if (key === builtKey) return;
+  builtKey = key;
+  const board = $('board');
+  board.innerHTML = '';
+  cells.length = 0;
+  board.className = sup ? 'super' : '';
+
+  if (sup) {
+    board.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
+    board.style.setProperty('--n', 9);
+    for (let b = 0; b < 9; b++) {
+      const sub = document.createElement('div');
+      sub.className = 'sub';
+      cells[b] = [];
+      for (let i = 0; i < 9; i++) {
+        const c = makeCellButton(game.mode, () => onCell(i, b), on => hoverSuperCol(b, i % 3, on));
+        sub.appendChild(c);
+        cells[b][i] = c;
+      }
+      board.appendChild(sub);
+    }
+  } else {
+    board.style.gridTemplateColumns = `repeat(${gSize}, minmax(0, 1fr))`;
+    board.style.setProperty('--n', gSize);
+    for (let i = 0; i < gSize * gSize; i++) {
+      const c = makeCellButton(game.mode, () => onCell(i), on => hoverCol(i % gSize, on));
+      board.appendChild(c);
+      cells[i] = c;
+    }
+  }
+}
+
+function hoverCol(col, on) {
+  const n = gridSizeOf(last.game);
+  for (let r = 0; r < n; r++) cells[r * n + col].classList.toggle('colhover', on);
+}
+function hoverSuperCol(subIdx, col, on) {
+  if (!cells[subIdx]) return;
+  for (let r = 0; r < 3; r++) cells[subIdx][r * 3 + col].classList.toggle('colhover', on);
+}
+
+function onCell(i, sub) {
+  if (isAiTurn()) return;
+  const pos = sub !== undefined ? { board: sub, index: i } : i;
+  if (placingMine) { pendingMine = pos; placingMine = false; return rerender(); }
+  const msg = { type: 'move', index: i };
+  if (sub !== undefined) msg.board = sub;
+  if (pendingMine !== null) msg.mine = pendingMine;
+  pendingMine = null;
+  act(msg);
+}
+
+function metaText(game) {
+  const sup = isSuperGame(game);
+  const gSize = gridSizeOf(game);
+  const parts = [sup ? t('meta.super') : t('meta.line', { s: `${gSize}x${gSize}`, k: game.winLen })];
+  if (sup && game.mode && game.mode !== 'classic') parts.push(modeName(game.mode));
+  if (aiMode) parts.push(t('ai.' + aiDiff));
+  if (game.timeLimit) parts.push(t('meta.time', { n: game.timeLimit }));
+  return parts.join(' · ');
+}
+
+function statusText(state, xs, os, aiThinking, myTurn) {
+  const { game, opponentConnected } = state;
+  const sup = isSuperGame(game);
+  const byCount = game.reason === 'count';
+  if (!opponentConnected) return t(state.public ? 'status.waitPublic' : 'status.waitCode');
+  if (game.winner) {
+    if (!local || aiMode) return t(game.winner === you ? (byCount ? 'status.wonCount' : 'status.won') : (byCount ? 'status.lostCount' : 'status.lost'), { x: xs, o: os });
+    return t(byCount ? 'status.localWonCount' : 'status.localWon', { p: game.winner, x: xs, o: os });
+  }
+  if (game.draw) return sup ? t('status.drawSuper', { x: xs, o: os }) : t('status.draw');
+  if (aiThinking) return t('status.turnAi');
+  if (game.turn !== you) return t('status.turnRival');
+  let s = local ? t('status.turnOf', { p: you }) : t('status.turnYou', { p: you });
+  if (sup) s += t(game.active === null ? 'status.pickAny' : 'status.pickSub');
+  if (game.mode === 'gravity') s += t('status.pickCol');
+  return s;
+}
+
+function eventText(game) {
+  const ev = game.lastEvent, evs = [];
+  if (ev) {
+    if (ev.type === 'earthquake') evs.push(t('event.earthquake', { dir: t('dir.' + ev.dir) }));
+    else if (aiMode) evs.push(t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
+    else evs.push(local ? t('event.boomLocal', { p: ev.victim }) : t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
+  }
+  if (game.timedOut) evs.push(local ? t('event.timeoutLocal', { p: game.timedOut }) : t(game.timedOut === you ? 'event.timeoutMe' : 'event.timeoutRival'));
+  return evs.join(' ');
+}
+
+function paintCell(c, { val, isMine, isPending, isBoom, isWin, isLast, isOld, blk, free, canAct }) {
+  let txt = val || '';
+  let cls = 'cell' + (val ? ' ' + val : '');
+  if (!val) {
+    if (isMine) { txt = '💣'; cls += ' mine'; }
+    else if (isPending) { txt = '💣'; cls += ' pending'; }
+    if (isBoom) { txt = '💥'; cls += ' boom'; }
+    if (blk) { txt = '🧱'; cls += ' blocked' + (blk.turnsLeft <= 1 ? ' fading' : ''); }
+  }
+  if (isWin) cls += ' win';
+  if (isLast && val) cls += ' last';
+  if (isOld) cls += ' old';
+  c.textContent = txt;
+  c.className = cls;
+  c.disabled = !(canAct && free);
+}
+
+function render(state) {
+  last = state;
+  const { code, game, opponentConnected } = state;
+  const sup = isSuperGame(game);
+  const gSize = gridSizeOf(game);
+  you = state.you;
+  const over = !!(game.winner || game.draw);
+  const aiThinking = isAiTurn();
+  const myTurn = opponentConnected && !over && !aiThinking && game.turn === you;
+
+  const cdEl = $('mineCooldown');
+  if (cdEl) {
+    const cdLeft = (game.mineCooldown && game.mineCooldown[you]) || 0;
+    const showCd = game.mode === 'mine' && sup;
+    cdEl.classList.toggle('hidden', !showCd);
+    cdEl.textContent = showCd
+      ? (cdLeft > 0 ? `💣 Próxima mina en ${cdLeft} ${cdLeft === 1 ? 'turno' : 'turnos'}` : '💣 Mina lista para colocar')
+      : '';
+  }
+
+  show('game');
+  if (!local) setDeadline(state.timer ? state.timer.remainingMs : null, state.timer ? state.timer.limit : 0);
+  $('codeLabel').textContent = local ? (aiMode ? t('room.ai') : t('room.local')) : t('room.label');
+  $('codeText').textContent = local ? '' : code;
+  $('codeExtra').textContent = local ? '' : `· ${t(state.public ? 'room.open' : 'room.private')}${state.isHost ? ' · ' + t('room.host') : ''}`;
+  if (!state.tick) $('notice').textContent = state.notice ? t('notice.' + state.notice) : '';
+  $('game').dataset.mode = game.mode;
+  $('game').dataset.board = sup ? 'super' : 'grid';
+  build(game);
+
+  const canMine = game.mode === 'mine' && game.minesLeft && game.minesLeft[you] && myTurn;
+  if (!canMine) clearMine();
+
+  $('modeName').textContent = sup ? `${modeName('super')} · ${modeName(game.mode)}` : modeName(game.mode);
+  $('modeMeta').textContent = metaText(game);
+  $('info').textContent = modeDesc(game.mode, gSize) + (local && !aiMode && game.mode === 'mine' ? ' ' + t('mine.localNote') : '');
+
+  const xs = sup ? game.subWinner.filter(w => w === 'X').length : 0;
+  const os = sup ? game.subWinner.filter(w => w === 'O').length : 0;
+  $('score').textContent = sup ? t('score', { x: xs, o: os }) : '';
+  $('status').textContent = statusText(state, xs, os, aiThinking, myTurn);
+  $('event').textContent = eventText(game);
+
+  if (sup) renderSuper(game, myTurn, game.myMine, game.lastEvent);
+  else renderGrid(game, myTurn, game.myMine, game.lastEvent);
+
+  $('minebar').classList.toggle('off', !canMine);
+  if (canMine) {
+    const labelPos = pendingMine !== null
+      ? (typeof pendingMine === 'object' ? `${pendingMine.board + 1}-${pendingMine.index + 1}` : pendingMine + 1)
+      : null;
+    $('mineBtn').textContent = labelPos !== null ? t('mine.ready', { n: labelPos }) : placingMine ? t('mine.choose') : t('mine.add');
+    $('mineBtn').className = (placingMine || pendingMine !== null) ? 'primary' : '';
+  }
+
+  $('rematch').classList.toggle('hidden', !over);
+  $('reconfig').classList.toggle('hidden', !(local ? over : (state.isHost && (over || !opponentConnected))));
+  $('hostHint').classList.toggle('off', local || state.isHost || !over);
+  const playing = !over && (local || opponentConnected);
+  $('leave').textContent = t(playing ? 'btn.abandon' : 'btn.menu');
+  $('leave').classList.toggle('danger', playing);
+  if (window.Stage) Stage.sync(state, { local, aiMode });
+}
+
+function renderGrid(game, myTurn, myMine, ev) {
+  const n = gridSizeOf(game);
+  const oldest = new Set();
+  if (game.mode === 'limit' && game.order) {
+    ['X', 'O'].forEach(p => { if (game.order[p].length === game.limit) oldest.add(game.order[p][0]); });
+  }
+  const blockOf = new Map((game.blocks || []).map(b => [b.index, b]));
+
+  cells.forEach((c, i) => {
+    const val = game.board[i];
+    const blk = blockOf.get(i);
+    let free = game.mode === 'gravity' ? !game.board[i % n] : (!val && !blk);
+    if (!placingMine && pendingMine === i) free = false;
+    paintCell(c, {
+      val,
+      isMine: game.mode === 'mine' && i === myMine,
+      isPending: game.mode === 'mine' && i === pendingMine,
+      isBoom: !!(ev && ev.type === 'explosion' && ev.index === i),
+      isWin: !!(game.line && game.line.includes(i)),
+      isLast: game.lastMove === i,
+      isOld: oldest.has(i),
+      blk,
+      free,
+      canAct: myTurn,
+    });
+  });
+}
+
+function renderSuper(game, myTurn, myMine, ev) {
+  const subs = $('board').children;
+  const oldest = new Set();
+  if (game.mode === 'limit' && game.order) {
+    ['X', 'O'].forEach(p => {
+      if (game.order[p].length === game.limit) {
+        const old = game.order[p][0];
+        if (old && typeof old === 'object') oldest.add(`${old.board}:${old.index}`);
+      }
+    });
+  }
+  const blockMap = new Map();
+  (game.blocks || []).forEach(b => { if (b && typeof b === 'object') blockMap.set(`${b.board}:${b.index}`, b); });
+
+  const sameObj = (a, b, idx) => !!(a && typeof a === 'object' && a.board === b && a.index === idx);
+
+  for (let b = 0; b < 9; b++) {
+    const w = game.subWinner[b];
+    const playable = !game.winner && !game.draw && !w && (game.active === null || game.active === b);
+    subs[b].className = 'sub' + (playable ? ' active' : '') + (game.line && game.line.includes(b) ? ' win' : '');
+    if (w) subs[b].dataset.w = w; else delete subs[b].dataset.w;
+
+    for (let i = 0; i < 9; i++) {
+      const val = game.subs[b][i];
+      const key = `${b}:${i}`;
+      const blk = blockMap.get(key);
+      let free = game.mode === 'gravity' ? (playable && !game.subs[b][i % 3]) : (playable && !val && !blk);
+      if (!placingMine && sameObj(pendingMine, b, i)) free = false;
+      paintCell(cells[b][i], {
+        val,
+        isMine: game.mode === 'mine' && sameObj(myMine, b, i),
+        isPending: game.mode === 'mine' && sameObj(pendingMine, b, i),
+        isBoom: !!(ev && ev.type === 'explosion' && ev.board === b && ev.index === i),
+        isWin: false,
+        isLast: sameObj(game.lastMove, b, i),
+        isOld: oldest.has(key),
+        blk,
+        free,
+        canAct: myTurn,
+      });
+    }
+  }
+}
+
+// ---------- Ajustes: idioma, estilo, música ----------
+function applyTheme() {
+  document.documentElement.dataset.theme = prefs.theme;
+  Music.setStyle(prefs.theme);
+  Background.refresh();
+}
+function renderSettings() {
+  fillButtons($('langs'), I18N.LANGS, ([, name]) => name, ([code]) => prefs.lang === code, ([code]) => {
+    prefs.lang = code; store.set('lang', code); refreshUI();
+  });
+  fillButtons(
+    $('themes'),
+    THEMES,
+    th => `<span class="sw ${th}"></span>${t('theme.' + th)}`,
+    th => prefs.theme === th,
+    th => { prefs.theme = th; store.set('theme', th); applyTheme(); renderSettings(); }
+  );
+  const v = prefs.muted ? 0 : prefs.vol;
+  $('vol').value = v;
+  $('volLabel').textContent = t('settings.vol', { n: v });
+  $('muteBtn').textContent = (prefs.muted || prefs.vol === 0 ? '🔇 ' + t('settings.unmute') : '🔊 ' + t('settings.mute'));
+}
+function refreshUI() {
+  I18N.setLang(prefs.lang);
+  if (window.Stage) Stage.refreshText();
+  renderSettings();
+  renderSetup();
+  if (!$('joinScr').classList.contains('hidden')) renderRooms(roomsCache);
+  if (!$('game').classList.contains('hidden')) rerender();
+}
+function openSettings(on) { $('settings').classList.toggle('hidden', !on); }
+
+$('settingsBtn').onclick = () => openSettings(true);
+$('settingsClose').onclick = () => openSettings(false);
+$('settings').addEventListener('click', e => { if (e.target === $('settings')) openSettings(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') openSettings(false); });
+
+function syncAudioPrefs() {
+  store.set('vol', prefs.vol); store.set('muted', prefs.muted);
+  Music.setVolume(prefs.vol / 100); Music.setMuted(prefs.muted);
+}
+$('vol').oninput = e => {
+  prefs.vol = Number(e.target.value);
+  if (prefs.vol > 0) prefs.muted = false;
+  syncAudioPrefs();
+  renderSettings();
+};
+$('muteBtn').onclick = () => {
+  if (prefs.vol === 0) { prefs.vol = 50; prefs.muted = false; } else prefs.muted = !prefs.muted;
+  syncAudioPrefs();
+  Music.start();
+  renderSettings();
+};
+
+let gestured = false;
+function firstGesture() {
+  if (gestured) return;
+  gestured = true;
+  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.removeEventListener(ev, firstGesture, true));
+  Music.setVolume(prefs.vol / 100); Music.setMuted(prefs.muted); Music.setStyle(prefs.theme);
+  Music.start();
+}
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, firstGesture, true));
+
+// ---------- Botones ----------
+$('goCreate').onclick = () => openSetup('online');
+if ($('goAi')) $('goAi').onclick = () => openSetup('ai');
+$('goLocal').onclick = () => openSetup('local');
+$('goJoin').onclick = openJoin;
+$('refresh').onclick = () => withSocket(() => sendMsg({ type: 'list' }));
+document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => {
+  if (setupFor === 'reconfig' && !$('setup').classList.contains('hidden')) return rerender();
+  closeSocket(); show('home');
+});
+
+$('setupGo').onclick = () => {
+  const isSuper = pick.size === 'super';
+  const cfg = {
+    mode: pick.mode,
+    size: isSuper ? 'super' : pick.size,
+    gridSize: isSuper ? 3 : pick.size,
+    boardType: isSuper ? 'super' : 'grid',
+    time: pick.time,
+  };
+  if (setupFor === 'ai') return startLocal(cfg, { ai: true, aiSide: 'O', aiDiff: pick.aiDiff });
+  if (setupFor === 'local') return startLocal(cfg, { ai: false });
+  if (setupFor === 'reconfig') {
+    if (aiMode) { aiDiff = pick.aiDiff; return startLocal(cfg, { ai: true, aiSide: 'O', aiDiff: pick.aiDiff }); }
+    if (local) return initLocalGame(cfg);
+    return sendMsg({ type: 'reconfig', ...cfg });
+  }
+  local = false; aiMode = false;
+  connect(() => sendMsg({ type: 'create', ...cfg, public: $('pubChk').checked }));
+};
+
+function doJoin() {
+  const code = $('joinCode').value.replace(/\s/g, '').toUpperCase();
+  if (code.length !== 4) return showError(t('code.len'));
+  joinRoom(code);
+}
+$('join').onclick = doJoin;
+$('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
+
+$('rematch').onclick = () => { act({ type: 'rematch' }); if (!local) $('status').textContent = t('status.waitRematch'); };
+$('leave').onclick = tryLeave;
+$('reconfig').onclick = () => openSetup('reconfig');
+$('mineBtn').onclick = () => {
+  if (pendingMine !== null) clearMine();
+  else placingMine = !placingMine;
+  rerender();
+};
+
+// ---------- Arranque ----------
+applyTheme();
+refreshUI();

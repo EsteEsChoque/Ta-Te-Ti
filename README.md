@@ -1,0 +1,55 @@
+# Tateti multijugador
+
+Requisitos: Node.js 18+.
+
+    npm install
+    npm start
+
+Abrí http://localhost:3000. Desde el inicio podés:
+- Crear sala online: elegís tamaño y modo. Por defecto es una sala abierta (aparece en la lista para desconocidos); si la desmarcás, solo entra quien tenga el código de 4 letras.
+- Unirte a una sala: con el código (botón o Enter) o eligiendo una de las salas abiertas de la lista, sin código.
+- Jugar local: dos jugadores en el mismo dispositivo, sin servidor.
+- Jugar contra la máquina: fácil, normal o imposible (en 3x3 clásico "imposible" no pierde; en tableros grandes busca pocas jugadas adelante para no trabar la pestaña).
+
+Para probar online solo, abrí dos pestañas. Si cambiás el código del servidor, reinicialo (Ctrl+C y `npm start`).
+
+## Modos
+- Clásico: elegís una casilla.
+- Gravedad: elegís una columna y la pieza cae.
+- Piezas limitadas: máximo (tamaño + 1) piezas por jugador; al poner una más, desaparece tu más vieja.
+- Minas: una vez por partida escondés una mina junto a tu jugada. Si el rival pone ahí, su pieza explota y pierde el turno.
+- Bloques: cada 6 segundos aparece una tanda de bloques 🧱 (3x3: 1, 4x4: 2, 5x5: 3) que tapan casillas durante 4 segundos y desaparecen solos; parpadean antes de irse. Los tiempos están en `game.js` (`BLOCK_SPAWN_TICKS`, `BLOCK_LIFE_TICKS`, `BLOCK_TICK_MS`). Online el reloj lo lleva el servidor.
+- Super tateti: 9 tableros de 3x3. Donde jugás define el tablero del rival; si ese tablero ya terminó, elige libre. Gana quien haga 3 tableros en línea; si nadie lo logra, quien ganó más tableros; si igualan, empate.
+
+Tamaños 3x3 / 4x4 / 5x5. En línea para ganar: 3, 4 y 4 (cambiar en `winLenFor` de game.js).
+
+## Tiempo por turno
+Al crear una partida (online, local o al cambiarla) elegís: sin tiempo, 1s, 2s, 3s, 4s o 5s por turno. Funciona con todos los modos y tamaños. Si se acaba el tiempo, se juega una casilla al azar por quien tenía el turno. Online lo controla el servidor (con 300 ms de margen por la latencia de red).
+
+## Ajustes (botón ⚙ arriba a la derecha)
+- Idioma: Español, English, Português, Français (se detecta el del navegador la primera vez).
+- Estilo: Oscuro, Neón, Papel y lápiz, Romano (templo: columnas, estatuas, mármol, números romanos grabados) y Medieval (castillo: muro de piedra, dragones, estandartes, pergamino quemado en los bordes, letra gótica; X = arco y flecha, O = escudo), cada uno con su música. La letra gótica se carga de Google Fonts (necesita internet; sin conexión se usa una letra de respaldo).
+- Música: volumen y silencio. Es música generada en el navegador (sin archivos de audio) y cambia de carácter según el estilo. Empieza con el primer clic, porque los navegadores no permiten audio antes.
+- Todo se guarda en el navegador. Además, en el menú de fondo aparecen X y O que se desplazan y se desvanecen.
+
+## Personajes
+Uno a cada lado del tablero (en pantallas chicas, arriba en las esquinas). Los PNG van en `public/sprites/` con estos nombres: `self-` y `rival-` + `idle`, `win`, `lose`, `obvious`, `confused`, `regret` (`.png`). `win` y `lose` solo salen al terminar la partida (gana uno, pierde el otro); durante el juego las caras cambian al azar. Solo se mueve el sprite entero (respira, cambia de postura, avanza cuando es su turno, estocada al jugar, salta el ganador); las imágenes no se animan por dentro. La lógica está en `public/stage.js` y los estilos en la sección "Arena" de `style.css`.
+
+## Durante la partida
+- Arriba siempre figura el tipo de partida (modo, tamaño y cuántas en línea).
+- El host (quien creó la sala) puede cambiar modo y tamaño cuando termina la partida o mientras espera rival.
+- "Abandonar partida" (con confirmación) o "Volver al menú". Si el rival se va, el que queda pasa a ser host y la sala se reabre.
+
+## Archivos
+- public/game.js -> reglas de todos los modos (para agregar un modo nuevo, empezá acá); lo usan el servidor y el modo local del navegador
+- server.js -> HTTP + WebSockets, salas
+- public/index.html + style.css + app.js -> cliente web (style.css define los estilos; para agregar uno nuevo, copiá un bloque `[data-theme=...]`)
+- public/i18n.js -> traducciones (para agregar un idioma, copiá un bloque y sumalo a LANGS)
+- public/audio.js (música) y public/bg.js (fondo animado)
+- public/stage.js + public/sprites.js (personajes)
+- tests: `node test-game.js && node test.js && node test-rooms.js && node test-ai.js`
+
+## Si algo no responde
+- Cerrá el servidor viejo (Ctrl+C) y volvé a correr `npm start` después de reemplazar los archivos.
+- Recargá la página con Ctrl+F5. Abajo de todo tiene que decir `v6`.
+- Abrí siempre http://localhost:3000, no el archivo index.html (así solo anda el modo local).

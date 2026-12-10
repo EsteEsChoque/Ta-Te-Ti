@@ -35,11 +35,14 @@ let ws = null, you = null, last = null, inRoom = false;
 let local = false, lg = null, localCfg = null;
 let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null;
 let placingMine = false, pendingMine = null;
+let pendingShiftDir = null;
 let listTimer = null, roomsCache = null;
 let builtKey = null;
 const cells = [];
 
 function clearMine() { placingMine = false; pendingMine = null; }
+function clearShift() { pendingShiftDir = null; }
+function clearTurnChoices() { clearMine(); clearShift(); }
 function rerender() {
   if (local) renderLocal();
   else if (last) render(last);
@@ -234,7 +237,7 @@ function localTimeout() {
   deadline = null;
   if (!lg || lg.winner || lg.draw || (aiMode && lg.turn === aiSide)) return;
   Game.playTimeout(lg);
-  clearMine();
+  clearTurnChoices();
   afterLocalMove();
 }
 
@@ -249,7 +252,7 @@ function scheduleAiMove() {
     if (!isAiTurn() || typeof Game.chooseAiMove !== 'function') return;
     const move = Game.chooseAiMove(lg, aiSide, aiDiff);
     if (move && Game.play(lg, aiSide, move).ok) {
-      clearMine();
+      clearTurnChoices();
       afterLocalMove();
     }
   }, aiDiff === 'impossible' ? 180 : 280);
@@ -258,7 +261,7 @@ function scheduleAiMove() {
 function initLocalGame(config) {
   lg = Game.newGame(config);
   localCfg = { mode: lg.mode, size: lg.size, boardType: lg.isSuper ? 'super' : 'grid', time: lg.timeLimit };
-  clearMine();
+  clearTurnChoices();
   builtKey = null;
   afterLocalMove();
 }
@@ -306,7 +309,7 @@ function tryLeave() {
 function leaveGame() {
   closeSocket();
   local = false; aiMode = false; lg = null; last = null; builtKey = null;
-  clearMine(); setDeadline(null, 0);
+  clearTurnChoices(); setDeadline(null, 0);
   if (window.Stage) Stage.reset();
   show('home');
 }
@@ -371,8 +374,8 @@ function onCell(i, sub) {
   if (placingMine) { pendingMine = pos; placingMine = false; return rerender(); }
   const msg = { type: 'move', index: i };
   if (sub !== undefined) msg.board = sub;
-  if (pendingMine !== null) msg.mine = pendingMine;
-  pendingMine = null;
+  if (pendingMine !== null) { msg.mine = pendingMine; pendingMine = null; }
+  if (pendingShiftDir !== null) { msg.shiftDir = pendingShiftDir; pendingShiftDir = null; }
   act(msg);
 }
 
@@ -407,9 +410,14 @@ function statusText(state, xs, os, aiThinking, myTurn) {
 function eventText(game) {
   const ev = game.lastEvent, evs = [];
   if (ev) {
-    if (ev.type === 'earthquake') evs.push(t('event.earthquake', { dir: t('dir.' + ev.dir) }));
-    else if (aiMode) evs.push(t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
-    else evs.push(local ? t('event.boomLocal', { p: ev.victim }) : t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
+    if (ev.type === 'earthquake') {
+      const dirTxt = t('dir.' + ev.dir);
+      evs.push(ev.by ? t('event.earthquakeBy', { p: ev.by, dir: dirTxt }) : t('event.earthquake', { dir: dirTxt }));
+    } else if (aiMode) {
+      evs.push(t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
+    } else {
+      evs.push(local ? t('event.boomLocal', { p: ev.victim }) : t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
+    }
   }
   if (game.timedOut) evs.push(local ? t('event.timeoutLocal', { p: game.timedOut }) : t(game.timedOut === you ? 'event.timeoutMe' : 'event.timeoutRival'));
   return evs.join(' ');
@@ -430,6 +438,43 @@ function paintCell(c, { val, isMine, isPending, isBoom, isWin, isLast, isOld, bl
   c.textContent = txt;
   c.className = cls;
   c.disabled = !(canAct && free);
+}
+
+function renderShiftBar(game, myTurn) {
+  const bar = $('shiftbar');
+  const statusEl = $('shiftStatus');
+  const cancelBtn = $('shiftCancel');
+  if (!bar) return;
+
+  const isKickMode = game.mode === 'earthquake';
+  bar.classList.toggle('hidden', !isKickMode);
+  if (!isKickMode) { clearShift(); return; }
+
+  const cdLeft = (game.shiftCooldown && game.shiftCooldown[you]) || 0;
+  const ready = myTurn && cdLeft === 0 && !!(game.shiftReady && game.shiftReady[you]);
+  if (!ready) clearShift();
+
+  if (statusEl) {
+    if (ready) {
+      statusEl.textContent = pendingShiftDir
+        ? t('shift.picked', { dir: t('dir.' + pendingShiftDir) })
+        : t('shift.ready');
+    } else if (cdLeft > 0) {
+      statusEl.textContent = t('shift.cooldown', { n: cdLeft });
+    } else {
+      statusEl.textContent = '';
+    }
+  }
+
+  if (cancelBtn) {
+    cancelBtn.classList.toggle('hidden', !pendingShiftDir);
+  }
+
+  bar.querySelectorAll('[data-dir]').forEach(btn => {
+    const d = btn.dataset.dir;
+    btn.disabled = !ready;
+    btn.classList.toggle('on', ready && pendingShiftDir === d);
+  });
 }
 
 function render(state) {
@@ -476,6 +521,7 @@ function render(state) {
   $('event').textContent = eventText(game);
 
   renderBoard(game, myTurn);
+  renderShiftBar(game, myTurn);
 
   $('minebar').classList.toggle('off', !canMine);
   if (canMine) {
@@ -645,6 +691,22 @@ $('mineBtn').onclick = () => {
   else placingMine = !placingMine;
   rerender();
 };
+
+if ($('shiftbar')) {
+  $('shiftbar').querySelectorAll('[data-dir]').forEach(btn => {
+    btn.onclick = () => {
+      const dir = btn.dataset.dir;
+      pendingShiftDir = pendingShiftDir === dir ? null : dir;
+      rerender();
+    };
+  });
+}
+if ($('shiftCancel')) {
+  $('shiftCancel').onclick = () => {
+    clearShift();
+    rerender();
+  };
+}
 
 // ---------- Arranque ----------
 applyTheme();

@@ -1,303 +1,556 @@
-// Reglas del tateti. Sin dependencias de red: el servidor solo llama a newGame / play / timeout / viewFor.
+// Reglas del tateti. Sin dependencias de red: el servidor solo llama a newGame / play / viewFor.
 //
 // Modos:
-//   classic : elegís una casilla.
-//   gravity : elegís una columna y la pieza cae hasta la casilla libre más baja.
-//   limit   : máximo (size + 1) piezas por jugador; al poner una más, desaparece la más vieja.
-//   mine    : una vez por partida podés esconder una mina junto a tu jugada.
-//   super   : 9 tableros de 3x3 (tateti definitivo).
-//   block   : no podés jugar en casillas adyacentes (8-dir) a la última jugada del rival.
-//   mirror  : al colocar, si la casilla espejo está libre, se coloca también (misma pieza).
-//   double  : cada 3 piezas que colocás, tenés un turno extra (doble turno).
-//   chaos   : después de cada jugada, ~35% de chance de que una casilla vacía quede bloqueada para siempre.
+//   classic    : elegís una casilla.
+//   gravity    : elegís una columna y la pieza cae hasta la casilla libre más baja.
+//   limit      : máximo (size + 1) piezas por jugador; al poner una más, desaparece la más vieja.
+//   mine       : una vez por partida podés esconder una mina junto a tu jugada (en super tateti se recupera cada 5 turnos).
+//   blocks     : aparecen bloques temporales por turnos que tapan casillas y luego desaparecen.
+//   earthquake : patear la mesa — a partir de la 2.ª jugada (y cada 3 jugadas), se habilita desplazar todo el tablero;
+//                si lo desplazás en tu turno, entra en enfriamiento por 3 turnos tuyos. Lo que sale desaparece.
 //
-// Tiempo por turno (opcional, se aplica a todos los modos): 0 = sin límite, 1–5 segundos.
-// Si se agota el tiempo, se pierde el turno (sin colocar pieza).
+// Tableros: 3x3, 4x4, 5x5 o 'super' (9 subtableros de 3x3, combinable con cualquiera de los modos anteriores).
 //
-// Tamaños: 3x3, 4x4, 5x5. Cantidad de piezas en línea para ganar: ver winLenFor.
+// Posiciones: en una grilla son un número (índice); en el super tateti son { board, index }.
+// Todo el código es común: solo las funciones de "posición" de abajo distinguen un caso del otro.
 
 (function () {
 'use strict';
 
-const MODES = ['classic', 'gravity', 'limit', 'mine', 'super', 'block', 'mirror', 'double', 'chaos'];
+const MODES = ['classic', 'gravity', 'limit', 'mine', 'blocks', 'earthquake'];
 const SIZES = [3, 4, 5];
-const TIMES = [0, 1, 2, 3, 4, 5]; // 0 = sin límite
+const TIMES = [0, 1, 2, 3, 4, 5];
+const AI_DIFFS = ['easy', 'normal', 'impossible'];
 
-// 3x3 -> 3 en línea, 4x4 -> 4 en línea, 5x5 -> 4 en línea (con 5 casi siempre empata).
-function winLenFor(size) { return size === 5 ? 4 : size; }
+const BLOCK_SPAWN_TURNS = 3;
+const BLOCK_LIFE_TURNS = 4;
+const EARTHQUAKE_EVERY = 3;
+const EARTHQUAKE_FIRST_MOVE = 2;
+const SHIFT_COOLDOWN_TURNS = 3;
+const EARTHQUAKE_DIRS = ['up', 'down', 'left', 'right'];
+const SUPER_MINE_COOLDOWN_TURNS = 5;
+const DIR_DELTA = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
 
+const winLenFor = (size) => (size === 5 ? 4 : size);
 const other = (s) => (s === 'X' ? 'O' : 'X');
 const err = (error) => ({ ok: false, error });
+const OK = { ok: true };
 const isIdx = (n, max) => Number.isInteger(n) && n >= 0 && n < max;
+const isObj = (p) => p !== null && typeof p === 'object';
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// ---------- Líneas ganadoras ----------
 const lineCache = new Map();
 function getLines(size, k) {
   const key = size + ':' + k;
   if (lineCache.has(key)) return lineCache.get(key);
   const lines = [];
-  const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
-      for (const [dr, dc] of dirs) {
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
         const er = r + (k - 1) * dr, ec = c + (k - 1) * dc;
         if (er < 0 || er >= size || ec < 0 || ec >= size) continue;
-        lines.push(Array.from({ length: k }, (_, i) => (r + i * dr) * size + (c + i * dc)));
+        lines.push(range(k).map((i) => (r + i * dr) * size + (c + i * dc)));
       }
     }
   }
   lineCache.set(key, lines);
   return lines;
 }
+const findWin = (cells, size, k, sym) => getLines(size, k).find((l) => l.every((i) => cells[i] === sym)) || null;
 
-function findWin(cells, size, k, sym) {
-  return getLines(size, k).find((l) => l.every((i) => cells[i] === sym)) || null;
+function dropIndex(cells, size, idx) {
+  const col = idx % size;
+  for (let r = size - 1; r >= 0; r--) if (cells[r * size + col] === null) return r * size + col;
+  return -1;
 }
 
-function isAdjacent(a, b, size) {
-  if (a === null || b === null || a === b) return false;
-  const ar = Math.floor(a / size), ac = a % size;
-  const br = Math.floor(b / size), bc = b % size;
-  return Math.abs(ar - br) <= 1 && Math.abs(ac - bc) <= 1;
+// ---------- Posiciones (grilla: número · super: { board, index }) ----------
+const makePos = (g, board, index) => (g.isSuper ? { board, index } : index);
+const asObj = (p) => (isObj(p) ? p : { index: p });                 // formato de bloques y eventos
+const cellsAt = (g, p) => (g.isSuper ? g.subs[p.board] : g.board);
+const idxOf = (g, p) => (g.isSuper ? p.index : p);
+const getCell = (g, p) => cellsAt(g, p)[idxOf(g, p)];
+const setCell = (g, p, v) => { cellsAt(g, p)[idxOf(g, p)] = v; };
+const samePos = (a, b) => {
+  if (a == null || b == null) return false;
+  return isObj(a) || isObj(b) ? (a.board === b.board && a.index === b.index) : a === b;
+};
+const isBlocked = (g, pos) => !!g.blocks && g.blocks.some((b) => samePos(b, asObj(pos)));
+
+// Coordenadas globales (fila, columna) de una posición, para desplazar al patear la mesa.
+const sideOf = (g) => (g.isSuper ? 9 : g.gridSize);
+function toRC(g, p) {
+  if (!g.isSuper) return [Math.floor(p / g.gridSize), p % g.gridSize];
+  return [Math.floor(p.board / 3) * 3 + Math.floor(p.index / 3), (p.board % 3) * 3 + (p.index % 3)];
+}
+function fromRC(g, r, c) {
+  if (!g.isSuper) return r * g.gridSize + c;
+  return { board: Math.floor(r / 3) * 3 + Math.floor(c / 3), index: (r % 3) * 3 + (c % 3) };
+}
+function shiftPos(g, p, dir) {
+  const [r, c] = toRC(g, p), [dr, dc] = DIR_DELTA[dir], n = sideOf(g);
+  const nr = r + dr, nc = c + dc;
+  return nr < 0 || nr >= n || nc < 0 || nc >= n ? null : fromRC(g, nr, nc);
+}
+// Todas las posiciones, en orden de fila/columna (invertido si el desplazamiento va hacia abajo/derecha).
+function allPositions(g, dir) {
+  const seq = range(sideOf(g));
+  const rows = dir === 'down' ? [...seq].reverse() : seq, cols = dir === 'right' ? [...seq].reverse() : seq;
+  return rows.flatMap((r) => cols.map((c) => fromRC(g, r, c)));
 }
 
-function mirrorIndex(idx, size) {
-  const r = Math.floor(idx / size), c = idx % size;
-  return (size - 1 - r) * size + (size - 1 - c);
-}
-
+// ---------- Partida nueva ----------
 function newGame(config = {}) {
-  const mode = MODES.includes(config.mode) ? config.mode : 'classic';
-  let size = SIZES.includes(config.size) ? config.size : 3;
-  if (mode === 'super') size = 3;
-  const time = TIMES.includes(config.time) ? config.time : 0;
+  const isSuper = config.size === 'super' || config.boardType === 'super' || config.mode === 'super';
+  const rawMode = config.mode === 'super' ? 'classic' : config.mode;
+  const mode = MODES.includes(rawMode) ? rawMode : 'classic';
+  const gridSize = isSuper ? 3 : (SIZES.includes(config.size) ? config.size : 3);
 
   const g = {
-    mode, size, winLen: winLenFor(size), time,
-    turn: 'X', winner: null, line: null, draw: false, reason: null,
-    lastMove: null,   // índice (o {board, index} en super)
-    lastEvent: null,  // {type:'explosion'|'timeout'|'block'|'mirror'|'chaos', ...}
+    mode, isSuper,
+    size: isSuper ? 'super' : gridSize,
+    gridSize,
+    winLen: winLenFor(gridSize),
+    timeLimit: TIMES.includes(config.time) ? config.time : 0,
+    timedOut: null,
+    turn: 'X', winner: null, line: null, draw: false,
+    lastMove: null,
+    lastEvent: null,
   };
 
-  if (mode === 'super') {
-    g.subs = Array.from({ length: 9 }, () => Array(9).fill(null));
-    g.subWinner = Array(9).fill(null); // 'X' | 'O' | 'D' (empate)
-    g.active = 4;                      // tablero donde se debe jugar (null = libre)
+  if (isSuper) {
+    g.subs = range(9).map(() => Array(9).fill(null));
+    g.subWinner = Array(9).fill(null);
+    g.active = 4;
   } else {
-    g.board = Array(size * size).fill(null);
+    g.board = Array(gridSize * gridSize).fill(null);
   }
-  if (mode === 'limit') {
-    g.limit = size + 1;
-    g.order = { X: [], O: [] };        // casillas de cada jugador, de la más vieja a la más nueva
+
+  if (mode === 'limit') { g.limit = gridSize + 1; g.order = { X: [], O: [] }; }
+  if (mode === 'blocks') { g.blocks = []; g.blockTurnCount = 0; }
+  if (mode === 'earthquake') {
+    g.moveCount = 0;
+    g.shiftCooldown = { X: 0, O: 0 };
+    g.shiftReady = { X: false, O: false };
   }
   if (mode === 'mine') {
-    g.mines = { X: null, O: null };    // PRIVADO: nunca se envía completo (ver viewFor)
+    g.mines = { X: null, O: null };
     g.minesLeft = { X: true, O: true };
-  }
-  if (mode === 'double') {
-    g.placed = { X: 0, O: 0 };         // piezas colocadas por jugador
-    g.extraTurn = false;               // si el turno actual es el extra
-  }
-  if (mode === 'chaos') {
-    g.blocked = [];                    // índices permanentemente bloqueados
-  }
-  if (mode === 'block') {
-    // usa lastMove del rival para validar
+    if (isSuper) { g.mineCooldown = { X: 0, O: 0 }; g.mineCooldownMax = SUPER_MINE_COOLDOWN_TURNS; }
   }
   return g;
 }
 
-// action: { index, board?, mine? }
-function play(game, symbol, action = {}) {
-  if (game.winner || game.draw) return err('La partida terminó');
-  if (symbol !== game.turn) return err('No es tu turno');
-  return game.mode === 'super' ? playSuper(game, symbol, action) : playGrid(game, symbol, action);
+// ---------- Final de partida ----------
+function recomputeSuperWinners(game) {
+  game.subs.forEach((cells, b) => {
+    game.subWinner[b] = findWin(cells, 3, 3, 'X') ? 'X' : findWin(cells, 3, 3, 'O') ? 'O' : cells.every(Boolean) ? 'D' : null;
+  });
+
+  for (const sym of ['X', 'O']) {
+    const line = findWin(game.subWinner, 3, 3, sym);
+    if (line) { Object.assign(game, { winner: sym, line, reason: 'line', draw: false }); return true; }
+  }
+  if (game.subWinner.every(Boolean)) {
+    const xs = game.subWinner.filter((w) => w === 'X').length;
+    const os = game.subWinner.filter((w) => w === 'O').length;
+    if (xs === os) Object.assign(game, { draw: true, winner: null, line: null });
+    else Object.assign(game, { winner: xs > os ? 'X' : 'O', reason: 'count', line: null, draw: false });
+    return true;
+  }
+  Object.assign(game, { winner: null, line: null, draw: false });
+  return false;
 }
 
-function playGrid(game, symbol, a) {
-  const { size, board } = game;
-  const opp = other(symbol);
-  let idx = a.index;
-  if (!isIdx(idx, size * size)) return err('Casilla inválida');
+// Devuelve true si la jugada terminó la partida (gana alguien o hay empate).
+function checkGridEnd(game, symbol) {
+  for (const who of [symbol, other(symbol)]) {
+    const line = findWin(game.board, game.gridSize, game.winLen, who);
+    if (line) { game.winner = who; game.line = line; return true; }
+  }
+  if (game.board.every(Boolean)) { game.draw = true; return true; }
+  return false;
+}
 
-  // Casillas bloqueadas (chaos)
-  if (game.mode === 'chaos' && game.blocked.includes(idx)) {
-    return err('Casilla bloqueada');
+function tickSuperMineCooldown(game, symbol, placedMineThisTurn) {
+  if (!game.isSuper || game.mode !== 'mine' || placedMineThisTurn) return;
+  if (!game.mineCooldown) game.mineCooldown = { X: 0, O: 0 };
+  if (!game.minesLeft[symbol] && game.mineCooldown[symbol] > 0 && --game.mineCooldown[symbol] === 0) {
+    game.minesLeft[symbol] = true;
+  }
+}
+
+// ---------- Bloques ----------
+function stepBlocks(game, rng = Math.random) {
+  if (game.mode !== 'blocks' || game.winner || game.draw) return false;
+  if (!Array.isArray(game.blocks)) game.blocks = [];
+  let changed = game.blocks.length > 0;
+  game.blockTurnCount = (game.blockTurnCount || 0) + 1;
+
+  game.blocks.forEach((b) => b.turnsLeft--);
+  if (game.blocks.some((b) => b.turnsLeft <= 0)) {
+    game.blocks = game.blocks.filter((b) => b.turnsLeft > 0);
+    changed = true;
   }
 
-  if (game.mode === 'gravity') {
-    const col = idx % size;
-    let found = -1;
-    for (let r = size - 1; r >= 0; r--) {
-      const i = r * size + col;
-      if (board[i] === null && !(game.blocked && game.blocked.includes(i))) {
-        found = i;
-        break;
+  if (game.blockTurnCount % BLOCK_SPAWN_TURNS === 0) {
+    const spawnCount = Math.max(1, game.gridSize - 2);
+    // Una "región" es el tablero entero (grilla) o cada subtablero sin terminar (super).
+    const regions = game.isSuper ? range(9).filter((b) => !game.subWinner[b]) : [0];
+    for (const b of regions) {
+      const free = range((game.isSuper ? game.subs[b] : game.board).length)
+        .filter((i) => getCell(game, makePos(game, b, i)) === null && !isBlocked(game, makePos(game, b, i)));
+      for (let c = 0, k = Math.min(spawnCount, free.length - 1); c < k; c++) {
+        const chosen = free.splice(Math.floor(rng() * free.length), 1)[0];
+        game.blocks.push({ ...asObj(makePos(game, b, chosen)), turnsLeft: BLOCK_LIFE_TURNS });
+        changed = true;
       }
     }
-    if (found < 0) return err('Columna llena');
-    idx = found;
-  } else if (board[idx]) {
-    return err('Casilla ocupada');
+  }
+  return changed;
+}
+
+// ---------- Patear la mesa (earthquake) ----------
+function ensureShiftState(game) {
+  if (!game.shiftCooldown) game.shiftCooldown = { X: 0, O: 0 };
+  if (!game.shiftReady) game.shiftReady = { X: false, O: false };
+}
+
+function canShiftNow(game, symbol) {
+  if (game.mode !== 'earthquake') return false;
+  ensureShiftState(game);
+  return game.shiftCooldown[symbol] === 0 && !!game.shiftReady[symbol];
+}
+
+function shiftEntities(game, dir) {
+  if (game.blocks) {
+    game.blocks = game.blocks
+      .map((blk) => {
+        const dest = shiftPos(game, game.isSuper ? blk : blk.index, dir);
+        return dest === null ? null : { ...blk, ...asObj(dest) };
+      })
+      .filter(Boolean);
+  }
+  if (game.mines) {
+    for (const sym of ['X', 'O']) {
+      const m = game.mines[sym];
+      if (m == null) continue;
+      const dest = shiftPos(game, m, dir);
+      game.mines[sym] = (dest !== null && !getCell(game, dest)) ? dest : null;
+    }
+  }
+  if (game.order) {
+    for (const sym of ['X', 'O']) {
+      game.order[sym] = game.order[sym]
+        .map((p) => shiftPos(game, p, dir))
+        .filter((dest) => dest !== null && getCell(game, dest) === sym);
+    }
+  }
+}
+
+function applyShift(game, dir, symbol = null) {
+  ensureShiftState(game);
+  const lost = [];
+  const next = game.isSuper
+    ? { isSuper: true, subs: range(9).map(() => Array(9).fill(null)) }
+    : { isSuper: false, board: Array(game.board.length).fill(null) };
+
+  for (const pos of allPositions(game, dir)) {
+    const val = getCell(game, pos);
+    if (!val) continue;
+    const dest = shiftPos(game, pos, dir);
+    if (dest === null) lost.push({ ...asObj(pos), symbol: val });
+    else setCell(next, dest, val);
+  }
+  if (game.isSuper) game.subs = next.subs; else game.board = next.board;
+  shiftEntities(game, dir);
+
+  if (symbol) {
+    game.shiftCooldown[symbol] = SHIFT_COOLDOWN_TURNS;
+    game.shiftReady[symbol] = false;
+  }
+  game.lastEvent = { type: 'earthquake', dir, by: symbol, lost };
+}
+
+function triggerEarthquake(game, rng = Math.random, dirOverride = null) {
+  const dir = dirOverride && EARTHQUAKE_DIRS.includes(dirOverride)
+    ? dirOverride
+    : EARTHQUAKE_DIRS[Math.floor(rng() * EARTHQUAKE_DIRS.length)];
+  applyShift(game, dir, null);
+}
+
+// Al completarse la 1.ª jugada (X) y entrar la 2.ª (O), O ya tiene disponible patear la mesa;
+// luego, cada 3 jugadas, se vuelve a habilitar la ventana para ambos jugadores.
+function advanceEarthquakeCycle(game, symbol, shiftedThisTurn) {
+  if (game.mode !== 'earthquake') return;
+  ensureShiftState(game);
+
+  if (!shiftedThisTurn && game.shiftCooldown[symbol] > 0) {
+    game.shiftCooldown[symbol]--;
   }
 
-  // Bloqueo: no adyacente a la última jugada del rival
-  if (game.mode === 'block' && game.lastMove !== null && isAdjacent(idx, game.lastMove, size)) {
-    return err('No podés jugar junto a la última jugada del rival');
+  game.moveCount = (game.moveCount || 0) + 1;
+  if (game.moveCount === EARTHQUAKE_FIRST_MOVE || (game.moveCount > EARTHQUAKE_FIRST_MOVE && (game.moveCount - EARTHQUAKE_FIRST_MOVE) % EARTHQUAKE_EVERY === 0)) {
+    game.shiftReady.X = true;
+    game.shiftReady.O = true;
+  }
+}
+
+// ---------- Jugada ----------
+function play(game, symbol, action = {}) {
+  if (game.winner || game.draw) return err('GAME_OVER');
+  if (symbol !== game.turn) return err('NOT_YOUR_TURN');
+  const r = playMove(game, symbol, action);
+  if (r.ok) {
+    game.timedOut = null;
+    if (game.mode === 'blocks' && !game.winner && !game.draw) stepBlocks(game);
+  }
+  return r;
+}
+
+function playMove(game, symbol, a) {
+  const sup = game.isSuper, n = game.gridSize, opp = other(symbol);
+  const b = sup ? a.board : 0;
+  if ((sup && !isIdx(b, 9)) || !isIdx(a.index, sup ? 9 : n * n)) return err('INVALID_CELL');
+  if (sup) {
+    if (game.subWinner[b]) return err('SUB_DONE');
+    if (game.active !== null && b !== game.active) return err('WRONG_SUB');
   }
 
-  // Validar la mina antes de tocar el estado
-  let mineIdx = null;
-  if (game.mode === 'mine' && a.mine !== undefined && a.mine !== null) {
-    if (!game.minesLeft[symbol]) return err('Ya usaste tu mina');
-    if (!isIdx(a.mine, size * size) || board[a.mine]) return err('Casilla inválida para la mina');
-    if (a.mine === idx) return err('La mina y la pieza no pueden ir en la misma casilla');
-    mineIdx = a.mine;
+  let shiftedThisTurn = false;
+  if (a.shiftDir != null) {
+    if (game.mode !== 'earthquake') return err('SHIFT_UNAVAILABLE');
+    if (!EARTHQUAKE_DIRS.includes(a.shiftDir)) return err('INVALID_DIR');
+    if (!canShiftNow(game, symbol)) return err('SHIFT_COOLDOWN');
+    applyShift(game, a.shiftDir, symbol);
+    shiftedThisTurn = true;
+    if (sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) return OK;
+  }
+
+  const cells = sup ? game.subs[b] : game.board;
+  let idx = a.index;
+  if (game.mode === 'gravity') {
+    idx = dropIndex(cells, n, idx);
+    if (idx < 0) return err('COLUMN_FULL');
+  } else if (cells[idx]) {
+    return err('CELL_TAKEN');
+  }
+  const pos = makePos(game, b, idx);
+  if (isBlocked(game, pos)) return err('CELL_BLOCKED');
+
+  // Mina opcional junto a la jugada. En super puede ser { board, index } o solo un índice (mismo subtablero).
+  let minePos = null;
+  if (game.mode === 'mine' && a.mine != null) {
+    if (!game.minesLeft[symbol]) return err('MINE_USED');
+    const m = sup && !isObj(a.mine) ? { board: b, index: a.mine } : a.mine;
+    const valid = sup ? isObj(m) && isIdx(m.board, 9) && isIdx(m.index, 9) : isIdx(m, n * n);
+    if (!valid || getCell(game, m)) return err('MINE_INVALID');
+    if (samePos(m, pos)) return err('MINE_SAME_CELL');
+    minePos = sup ? { board: m.board, index: m.index } : m;
   }
 
   game.lastEvent = null;
-  game.lastMove = idx;
+  game.lastMove = pos;
   let exploded = false;
 
   if (game.mode === 'mine') {
-    if (game.mines[opp] === idx) {            // pisó la mina del rival
+    if (samePos(game.mines[opp], pos)) {
       game.mines[opp] = null;
-      game.lastEvent = { type: 'explosion', index: idx, victim: symbol };
+      game.lastEvent = { type: 'explosion', ...(sup ? { board: b } : {}), index: idx, victim: symbol };
       exploded = true;
-    } else if (game.mines[symbol] === idx) {  // pisó su propia mina: la desactiva
+    } else if (samePos(game.mines[symbol], pos)) {
       game.mines[symbol] = null;
     }
-    if (mineIdx !== null) {
-      game.mines[symbol] = mineIdx;
+    if (minePos !== null) {
+      game.mines[symbol] = minePos;
       game.minesLeft[symbol] = false;
+      if (sup) {
+        if (!game.mineCooldown) game.mineCooldown = { X: 0, O: 0 };
+        game.mineCooldown[symbol] = SUPER_MINE_COOLDOWN_TURNS;
+      }
     }
   }
+  tickSuperMineCooldown(game, symbol, minePos !== null);
 
-  if (exploded) {                              // la pieza no queda y se pierde el turno
+  const nextActive = () => { if (sup) game.active = game.subWinner[idx] ? null : idx; };
+  if (exploded) {
+    if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol, shiftedThisTurn);
     game.turn = opp;
-    return { ok: true };
+    nextActive();
+    return OK;
   }
 
-  // Colocar pieza principal
-  board[idx] = symbol;
-
-  // Espejo: colocar también en la casilla espejo si está libre y es distinta
-  let mirrorPlaced = null;
-  if (game.mode === 'mirror') {
-    const m = mirrorIndex(idx, size);
-    if (m !== idx && board[m] === null) {
-      board[m] = symbol;
-      mirrorPlaced = m;
-      game.lastEvent = { type: 'mirror', index: idx, mirror: m };
-    }
-  }
-
+  setCell(game, pos, symbol);
   if (game.mode === 'limit') {
-    game.order[symbol].push(idx);
-    if (mirrorPlaced !== null) game.order[symbol].push(mirrorPlaced);
-    while (game.order[symbol].length > game.limit) {
-      const old = game.order[symbol].shift();
-      board[old] = null;
-    }
+    game.order[symbol].push(pos);
+    if (game.order[symbol].length > game.limit) setCell(game, game.order[symbol].shift(), null);
   }
+  if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol, shiftedThisTurn);
 
-  // Doble turno: cada 3 piezas colocadas → turno extra
-  let keepTurn = false;
-  if (game.mode === 'double') {
-    game.placed[symbol]++;
-    if (!game.extraTurn && game.placed[symbol] % 3 === 0) {
-      keepTurn = true;
-      game.extraTurn = true;
-      game.lastEvent = { type: 'double', symbol };
-    } else {
-      game.extraTurn = false;
-    }
-  }
-
-  // Caos: chance de bloquear una casilla vacía
-  if (game.mode === 'chaos') {
-    const empties = [];
-    for (let i = 0; i < board.length; i++) {
-      if (board[i] === null && !game.blocked.includes(i)) empties.push(i);
-    }
-    if (empties.length > 0 && Math.random() < 0.35) {
-      const b = empties[Math.floor(Math.random() * empties.length)];
-      game.blocked.push(b);
-      game.lastEvent = { type: 'chaos', index: b };
-    }
-  }
-
-  // ¿Ganó con la pieza principal o con el espejo?
-  let line = findWin(board, size, game.winLen, symbol);
-  if (line) {
-    game.winner = symbol;
-    game.line = line;
-    return { ok: true };
-  }
-
-  // Empate: no hay casillas libres (considerando bloqueadas)
-  const freeLeft = board.some((v, i) => v === null && !(game.blocked && game.blocked.includes(i)));
-  if (!freeLeft) {
-    game.draw = true;
-    return { ok: true };
-  }
-
-  if (!keepTurn) game.turn = opp;
-  return { ok: true };
+  if (sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) return OK;
+  game.turn = opp;
+  nextActive();
+  return OK;
 }
 
-function playSuper(game, symbol, a) {
-  const b = a.board, c = a.index;
-  if (!isIdx(b, 9) || !isIdx(c, 9)) return err('Casilla inválida');
-  if (game.subWinner[b]) return err('Ese tablero ya terminó');
-  if (game.active !== null && b !== game.active) return err('Tenés que jugar en el tablero marcado');
-  if (game.subs[b][c]) return err('Casilla ocupada');
+const randomAction = (game) => pickRandom(legalMoves(game));
 
-  game.subs[b][c] = symbol;
-  game.lastMove = { board: b, index: c };
-  game.lastEvent = null;
-
-  if (findWin(game.subs[b], 3, 3, symbol)) game.subWinner[b] = symbol;
-  else if (game.subs[b].every(Boolean)) game.subWinner[b] = 'D';
-
-  const line = findWin(game.subWinner, 3, 3, symbol);
-  if (line) { game.winner = symbol; game.line = line; game.reason = 'line'; return { ok: true }; }
-  if (game.subWinner.every(Boolean)) {
-    // Nadie hizo 3 tableros en línea: gana quien ganó más tableros; si igualan, empate.
-    const xs = game.subWinner.filter((w) => w === 'X').length;
-    const os = game.subWinner.filter((w) => w === 'O').length;
-    if (xs === os) game.draw = true;
-    else { game.winner = xs > os ? 'X' : 'O'; game.reason = 'count'; }
-    return { ok: true };
-  }
-
-  game.turn = other(symbol);
-  game.active = game.subWinner[c] ? null : c; // si el tablero destino terminó, elige libre
-  return { ok: true };
+function playTimeout(game) {
+  if (game.winner || game.draw) return err('GAME_OVER');
+  const sym = game.turn;
+  const r = play(game, sym, randomAction(game));
+  if (r.ok) game.timedOut = sym;
+  return r;
 }
 
-// Se agotó el tiempo del turno: se pierde el turno sin colocar pieza.
-function timeout(game) {
-  if (game.winner || game.draw) return err('La partida terminó');
-  const victim = game.turn;
-  game.lastEvent = { type: 'timeout', victim };
-  game.lastMove = null;
-  if (game.mode === 'double') game.extraTurn = false;
-  game.turn = other(victim);
-  return { ok: true };
-}
-
-// Copia del estado para un jugador, sin la información oculta del rival.
 function viewFor(game, symbol) {
-  const v = JSON.parse(JSON.stringify(game));
-  if (v.mines) {
-    v.myMine = v.mines[symbol];
-    delete v.mines;
-  }
+  const v = cloneState(game);
+  if (v.mines) { v.myMine = v.mines[symbol]; delete v.mines; }
   return v;
 }
 
-// Funciona en Node (require) y en el navegador (window.Game, usado por el modo local).
-const api = { newGame, play, timeout, viewFor, MODES, SIZES, TIMES, winLenFor };
+// ---------- IA vs Máquina ('easy' | 'normal' | 'impossible') ----------
+const clonePos = (p) => (isObj(p) ? { ...p } : p);
+
+function cloneState(g) {
+  const c = { ...g };
+  if (g.board) c.board = g.board.slice();
+  if (g.subs) c.subs = g.subs.map((s) => s.slice());
+  if (g.subWinner) c.subWinner = g.subWinner.slice();
+  if (g.line) c.line = g.line.slice();
+  if (g.order) c.order = { X: g.order.X.map(clonePos), O: g.order.O.map(clonePos) };
+  if (g.blocks) c.blocks = g.blocks.map((b) => ({ ...b }));
+  if (g.mines) c.mines = { X: clonePos(g.mines.X), O: clonePos(g.mines.O) };
+  if (g.minesLeft) c.minesLeft = { ...g.minesLeft };
+  if (g.mineCooldown) c.mineCooldown = { ...g.mineCooldown };
+  if (g.shiftCooldown) c.shiftCooldown = { ...g.shiftCooldown };
+  if (g.shiftReady) c.shiftReady = { ...g.shiftReady };
+  if (g.lastMove) c.lastMove = clonePos(g.lastMove);
+  if (g.lastEvent) c.lastEvent = { ...g.lastEvent };
+  return c;
+}
+
+function legalMoves(game) {
+  if (game.winner || game.draw) return [];
+  const sup = game.isSuper, n = game.gridSize, moves = [];
+  const boards = sup ? range(9).filter((b) => !game.subWinner[b] && (game.active === null || game.active === b)) : [0];
+  for (const b of boards) {
+    const cells = sup ? game.subs[b] : game.board;
+    const mv = (index) => (sup ? { board: b, index } : { index });
+    if (game.mode === 'gravity') range(n).forEach((col) => { if (cells[col] === null) moves.push(mv(col)); });
+    else cells.forEach((v, i) => { if (v === null && !isBlocked(game, makePos(game, b, i))) moves.push(mv(i)); });
+  }
+  return moves;
+}
+
+function evalBoard(sim, aiSym) {
+  const opp = other(aiSym);
+  if (sim.winner === aiSym) return 100000;
+  if (sim.winner === opp) return -100000;
+  if (sim.draw) return 0;
+
+  let score = 0;
+  if (sim.isSuper) {
+    sim.subWinner.forEach((w, b) => { if (w === aiSym || w === opp) score += (w === aiSym ? 1 : -1) * (b === 4 ? 350 : 250); });
+    for (const line of getLines(3, 3)) {
+      const a = line.filter((i) => sim.subWinner[i] === aiSym).length;
+      const o = line.filter((i) => sim.subWinner[i] === opp).length;
+      if (a > 0 && o === 0) score += a * a * 120;
+      if (o > 0 && a === 0) score -= o * o * 120;
+    }
+    return score;
+  }
+
+  const n = sim.gridSize, center = Math.floor(n / 2);
+  if (n % 2 === 1 && sim.board[center * n + center] === aiSym) score += 40;
+  for (const line of getLines(n, sim.winLen)) {
+    const a = line.filter((i) => sim.board[i] === aiSym).length;
+    const o = line.filter((i) => sim.board[i] === opp).length;
+    if (a > 0 && o === 0) score += Math.pow(10, a);
+    else if (o > 0 && a === 0) score -= Math.pow(10, o) * 1.15;
+  }
+  return score;
+}
+
+function minimax(sim, depth, maxDepth, alpha, beta, maximizing, aiSym) {
+  if (sim.winner || sim.draw || depth >= maxDepth) {
+    const base = evalBoard(sim, aiSym);
+    if (base > 50000) return base - depth * 10;
+    if (base < -50000) return base + depth * 10;
+    return base;
+  }
+
+  const moves = legalMoves(sim);
+  if (!moves.length) return 0;
+
+  const sym = maximizing ? aiSym : other(aiSym);
+  let best = maximizing ? -Infinity : Infinity;
+  for (const m of moves) {
+    const next = simulate(sim, sym, m);
+    if (!next) continue;
+    const val = minimax(next, depth + 1, maxDepth, alpha, beta, !maximizing, aiSym);
+    if (maximizing) { best = Math.max(best, val); alpha = Math.max(alpha, best); }
+    else { best = Math.min(best, val); beta = Math.min(beta, best); }
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+
+// Simula la jugada m de sym sobre una copia; devuelve la copia si fue legal.
+function simulate(game, sym, m, forceTurn) {
+  const s = cloneState(game);
+  if (forceTurn) s.turn = sym;
+  return play(s, sym, m).ok ? s : null;
+}
+
+function chooseAiMove(game, symbol, difficulty = 'impossible') {
+  const diff = AI_DIFFS.includes(difficulty) ? difficulty : 'impossible';
+  const moves = legalMoves(game);
+  if (!moves.length) return null;
+
+  // Nunca pisar la propia mina (si hay alternativa).
+  const ownMine = game.mode === 'mine' && game.mines ? game.mines[symbol] : null;
+  const safeMoves = ownMine != null
+    ? moves.filter((m) => !samePos(ownMine, game.isSuper ? { board: m.board, index: m.index } : m.index))
+    : moves;
+  const pool = safeMoves.length ? safeMoves : moves;
+
+  const candidateMoves = canShiftNow(game, symbol)
+    ? [...pool, ...EARTHQUAKE_DIRS.flatMap((shiftDir) => pool.map((m) => ({ ...m, shiftDir })))]
+    : pool;
+
+  if (diff === 'easy') return pickRandom(candidateMoves);
+
+  if (diff === 'normal') {
+    const opp = other(symbol);
+    for (const [who, forceTurn] of [[symbol, false], [opp, true]]) {      // ganar ya, o bloquear al rival
+      for (const m of candidateMoves) { const s = simulate(game, who, m, forceTurn); if (s && s.winner === who) return m; }
+    }
+    if (Math.random() < 0.35) return pickRandom(candidateMoves);
+  }
+
+  const maxDepth = (!game.isSuper && game.mode === 'classic' && game.gridSize === 3) ? 9
+    : game.isSuper ? 3 : ({ 3: 6, 4: 4 }[game.gridSize] || 3);
+
+  let bestScore = -Infinity, bestMoves = [];
+  for (const m of candidateMoves) {
+    const next = simulate(game, symbol, m);
+    if (!next) continue;
+    const score = minimax(next, 0, maxDepth, -Infinity, Infinity, false, symbol);
+    if (score > bestScore) { bestScore = score; bestMoves = [m]; }
+    else if (score === bestScore) bestMoves.push(m);
+  }
+  return bestMoves.length ? pickRandom(bestMoves) : candidateMoves[0];
+}
+
+const api = {
+  newGame, play, playTimeout, randomAction, viewFor, stepBlocks, triggerEarthquake,
+  MODES, SIZES, TIMES, winLenFor, chooseAiMove, AI_DIFFS,
+  BLOCK_SPAWN_TURNS, BLOCK_LIFE_TURNS, EARTHQUAKE_EVERY, EARTHQUAKE_FIRST_MOVE,
+  SHIFT_COOLDOWN_TURNS, EARTHQUAKE_DIRS, SUPER_MINE_COOLDOWN_TURNS,
+};
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.Game = api;
 })();

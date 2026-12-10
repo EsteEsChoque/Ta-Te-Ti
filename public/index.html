@@ -71,6 +71,16 @@
           <div id="timer" class="hidden"><div class="t" id="timerText"></div><div class="bar"><i id="timerBar"></i></div></div>
           <p id="score"></p>
           <p id="event"></p>
+          <div id="shiftbar" class="hidden">
+            <div id="shiftStatus"></div>
+            <div class="shift-dirs">
+              <button type="button" data-dir="up">↑</button>
+              <button type="button" data-dir="down">↓</button>
+              <button type="button" data-dir="left">←</button>
+              <button type="button" data-dir="right">→</button>
+              <button type="button" id="shiftCancel" class="hidden">✕</button>
+            </div>
+          </div>
           <div id="minebar"><button id="mineBtn"></button></div>
           <div class="actions">
             <button id="rematch" class="hidden primary" data-i18n="btn.rematch"></button>

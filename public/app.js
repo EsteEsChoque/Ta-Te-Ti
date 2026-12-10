@@ -272,6 +272,7 @@ function act(msg) {
     if (isAiTurn()) return;
     const r = Game.play(lg, lg.turn, msg);
     if (!r.ok) return showError(errText(r.error));
+    clearTurnChoices();
     afterLocalMove();
   } else if (msg.type === 'rematch') {
     clearAiTimer();
@@ -450,8 +451,9 @@ function renderShiftBar(game, myTurn) {
   bar.classList.toggle('hidden', !isKickMode);
   if (!isKickMode) { clearShift(); return; }
 
-  const cdLeft = (game.shiftCooldown && game.shiftCooldown[you]) || 0;
-  const ready = myTurn && cdLeft === 0 && !!(game.shiftReady && game.shiftReady[you]);
+  const activePlayer = local && !aiMode ? game.turn : you;
+  const cdLeft = (game.shiftCooldown && game.shiftCooldown[activePlayer]) || 0;
+  const ready = myTurn && cdLeft === 0 && !!(game.shiftReady && game.shiftReady[activePlayer]);
   if (!ready) clearShift();
 
   if (statusEl) {
@@ -695,6 +697,7 @@ $('mineBtn').onclick = () => {
 if ($('shiftbar')) {
   $('shiftbar').querySelectorAll('[data-dir]').forEach(btn => {
     btn.onclick = () => {
+      if (isAiTurn()) return;
       const dir = btn.dataset.dir;
       pendingShiftDir = pendingShiftDir === dir ? null : dir;
       rerender();

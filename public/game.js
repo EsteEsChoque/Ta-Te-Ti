@@ -6,7 +6,8 @@
 //   limit      : máximo (size + 1) piezas por jugador; al poner una más, desaparece la más vieja.
 //   mine       : una vez por partida podés esconder una mina junto a tu jugada (en super tateti se recupera cada 5 turnos).
 //   blocks     : aparecen bloques temporales por turnos que tapan casillas y luego desaparecen.
-//   earthquake : cada cierta cantidad de jugadas desplaza todo hacia arriba, abajo, izquierda o derecha; lo que sale, desaparece.
+//   earthquake : patear la mesa — a partir de la 2.ª jugada (y cada 3 jugadas), se habilita desplazar todo el tablero;
+//                si lo desplazás en tu turno, entra en enfriamiento por 3 turnos tuyos. Lo que sale desaparece.
 //
 // Tableros: 3x3, 4x4, 5x5 o 'super' (9 subtableros de 3x3, combinable con cualquiera de los modos anteriores).
 //
@@ -24,6 +25,8 @@ const AI_DIFFS = ['easy', 'normal', 'impossible'];
 const BLOCK_SPAWN_TURNS = 3;
 const BLOCK_LIFE_TURNS = 4;
 const EARTHQUAKE_EVERY = 3;
+const EARTHQUAKE_FIRST_MOVE = 2;
+const SHIFT_COOLDOWN_TURNS = 3;
 const EARTHQUAKE_DIRS = ['up', 'down', 'left', 'right'];
 const SUPER_MINE_COOLDOWN_TURNS = 5;
 const DIR_DELTA = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
@@ -76,7 +79,7 @@ const samePos = (a, b) => {
 };
 const isBlocked = (g, pos) => !!g.blocks && g.blocks.some((b) => samePos(b, asObj(pos)));
 
-// Coordenadas globales (fila, columna) de una posición, para desplazar con el terremoto.
+// Coordenadas globales (fila, columna) de una posición, para desplazar al patear la mesa.
 const sideOf = (g) => (g.isSuper ? 9 : g.gridSize);
 function toRC(g, p) {
   if (!g.isSuper) return [Math.floor(p / g.gridSize), p % g.gridSize];
@@ -127,7 +130,11 @@ function newGame(config = {}) {
 
   if (mode === 'limit') { g.limit = gridSize + 1; g.order = { X: [], O: [] }; }
   if (mode === 'blocks') { g.blocks = []; g.blockTurnCount = 0; }
-  if (mode === 'earthquake') g.moveCount = 0;
+  if (mode === 'earthquake') {
+    g.moveCount = 0;
+    g.shiftCooldown = { X: 0, O: 0 };
+    g.shiftReady = { X: false, O: false };
+  }
   if (mode === 'mine') {
     g.mines = { X: null, O: null };
     g.minesLeft = { X: true, O: true };
@@ -205,7 +212,18 @@ function stepBlocks(game, rng = Math.random) {
   return changed;
 }
 
-// ---------- Terremoto ----------
+// ---------- Patear la mesa (earthquake) ----------
+function ensureShiftState(game) {
+  if (!game.shiftCooldown) game.shiftCooldown = { X: 0, O: 0 };
+  if (!game.shiftReady) game.shiftReady = { X: false, O: false };
+}
+
+function canShiftNow(game, symbol) {
+  if (game.mode !== 'earthquake') return false;
+  ensureShiftState(game);
+  return game.shiftCooldown[symbol] === 0 && !!game.shiftReady[symbol];
+}
+
 function shiftEntities(game, dir) {
   if (game.blocks) {
     game.blocks = game.blocks
@@ -232,8 +250,8 @@ function shiftEntities(game, dir) {
   }
 }
 
-function triggerEarthquake(game, rng = Math.random) {
-  const dir = EARTHQUAKE_DIRS[Math.floor(rng() * EARTHQUAKE_DIRS.length)];
+function applyShift(game, dir, symbol = null) {
+  ensureShiftState(game);
   const lost = [];
   const next = game.isSuper
     ? { isSuper: true, subs: range(9).map(() => Array(9).fill(null)) }
@@ -248,13 +266,32 @@ function triggerEarthquake(game, rng = Math.random) {
   }
   if (game.isSuper) game.subs = next.subs; else game.board = next.board;
   shiftEntities(game, dir);
-  game.lastEvent = { type: 'earthquake', dir, lost };
+
+  if (symbol) {
+    game.shiftCooldown[symbol] = SHIFT_COOLDOWN_TURNS;
+    game.shiftReady[symbol] = false;
+  }
+  game.lastEvent = { type: 'earthquake', dir, by: symbol, lost };
 }
 
-function maybeEarthquake(game) {
+// Habilitación desde la 2.ª jugada y luego cada 3 jugadas;
+// quien pateó espera 3 turnos propios para volver a poder hacerlo.
+function advanceEarthquakeCycle(game, symbol, shiftedThisTurn) {
   if (game.mode !== 'earthquake') return;
+  ensureShiftState(game);
+
+  if (!shiftedThisTurn && game.shiftCooldown[symbol] > 0) {
+    game.shiftCooldown[symbol]--;
+  }
+
   game.moveCount = (game.moveCount || 0) + 1;
-  if (game.moveCount % EARTHQUAKE_EVERY === 0) triggerEarthquake(game);
+  if (
+    game.moveCount === EARTHQUAKE_FIRST_MOVE ||
+    (game.moveCount > EARTHQUAKE_FIRST_MOVE && (game.moveCount - EARTHQUAKE_FIRST_MOVE) % EARTHQUAKE_EVERY === 0)
+  ) {
+    game.shiftReady.X = true;
+    game.shiftReady.O = true;
+  }
 }
 
 // ---------- Jugada ----------
@@ -276,6 +313,16 @@ function playMove(game, symbol, a) {
   if (sup) {
     if (game.subWinner[b]) return err('SUB_DONE');
     if (game.active !== null && b !== game.active) return err('WRONG_SUB');
+  }
+
+  let shiftedThisTurn = false;
+  if (a.shiftDir != null) {
+    if (game.mode !== 'earthquake') return err('SHIFT_UNAVAILABLE');
+    if (!EARTHQUAKE_DIRS.includes(a.shiftDir)) return err('INVALID_DIR');
+    if (!canShiftNow(game, symbol)) return err('SHIFT_COOLDOWN');
+    applyShift(game, a.shiftDir, symbol);
+    shiftedThisTurn = true;
+    if (sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) return OK;
   }
 
   const cells = sup ? game.subs[b] : game.board;
@@ -324,14 +371,19 @@ function playMove(game, symbol, a) {
   tickSuperMineCooldown(game, symbol, minePos !== null);
 
   const nextActive = () => { if (sup) game.active = game.subWinner[idx] ? null : idx; };
-  if (exploded) { game.turn = opp; nextActive(); return OK; }
+  if (exploded) {
+    if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol, shiftedThisTurn);
+    game.turn = opp;
+    nextActive();
+    return OK;
+  }
 
   setCell(game, pos, symbol);
   if (game.mode === 'limit') {
     game.order[symbol].push(pos);
     if (game.order[symbol].length > game.limit) setCell(game, game.order[symbol].shift(), null);
   }
-  maybeEarthquake(game);
+  if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol, shiftedThisTurn);
 
   if (sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) return OK;
   game.turn = opp;
@@ -369,6 +421,8 @@ function cloneState(g) {
   if (g.mines) c.mines = { X: clonePos(g.mines.X), O: clonePos(g.mines.O) };
   if (g.minesLeft) c.minesLeft = { ...g.minesLeft };
   if (g.mineCooldown) c.mineCooldown = { ...g.mineCooldown };
+  if (g.shiftCooldown) c.shiftCooldown = { ...g.shiftCooldown };
+  if (g.shiftReady) c.shiftReady = { ...g.shiftReady };
   if (g.lastMove) c.lastMove = clonePos(g.lastMove);
   if (g.lastEvent) c.lastEvent = { ...g.lastEvent };
   return c;
@@ -484,10 +538,10 @@ function chooseAiMove(game, symbol, difficulty = 'impossible') {
 }
 
 const api = {
-  newGame, play, playTimeout, randomAction, viewFor, stepBlocks, triggerEarthquake,
+  newGame, play, playTimeout, randomAction, viewFor, stepBlocks,
   MODES, SIZES, TIMES, winLenFor, chooseAiMove, AI_DIFFS,
-  BLOCK_SPAWN_TURNS, BLOCK_LIFE_TURNS, EARTHQUAKE_EVERY, EARTHQUAKE_DIRS,
-  SUPER_MINE_COOLDOWN_TURNS,
+  BLOCK_SPAWN_TURNS, BLOCK_LIFE_TURNS, EARTHQUAKE_EVERY, EARTHQUAKE_FIRST_MOVE,
+  SHIFT_COOLDOWN_TURNS, EARTHQUAKE_DIRS, SUPER_MINE_COOLDOWN_TURNS,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.Game = api;

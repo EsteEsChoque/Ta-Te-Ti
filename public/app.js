@@ -35,14 +35,12 @@ let ws = null, you = null, last = null, inRoom = false;
 let local = false, lg = null, localCfg = null;
 let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null;
 let placingMine = false, pendingMine = null;
-let pendingShiftDir = null;
 let listTimer = null, roomsCache = null;
 let builtKey = null;
 const cells = [];
 
 function clearMine() { placingMine = false; pendingMine = null; }
-function clearShift() { pendingShiftDir = null; }
-function clearTurnChoices() { clearMine(); clearShift(); }
+function clearTurnChoices() { clearMine(); }
 function rerender() {
   if (local) renderLocal();
   else if (last) render(last);
@@ -376,7 +374,6 @@ function onCell(i, sub) {
   const msg = { type: 'move', index: i };
   if (sub !== undefined) msg.board = sub;
   if (pendingMine !== null) { msg.mine = pendingMine; pendingMine = null; }
-  if (pendingShiftDir !== null) { msg.shiftDir = pendingShiftDir; pendingShiftDir = null; }
   act(msg);
 }
 
@@ -446,36 +443,26 @@ function renderShiftBar(game, myTurn) {
   const statusEl = $('shiftStatus');
   const cancelBtn = $('shiftCancel');
   if (!bar) return;
+  if (cancelBtn) cancelBtn.classList.add('hidden');
 
   const isKickMode = game.mode === 'earthquake';
   bar.classList.toggle('hidden', !isKickMode);
-  if (!isKickMode) { clearShift(); return; }
+  if (!isKickMode) return;
 
   const activePlayer = local && !aiMode ? game.turn : you;
   const cdLeft = (game.shiftCooldown && game.shiftCooldown[activePlayer]) || 0;
-  const ready = myTurn && cdLeft === 0 && !!(game.shiftReady && game.shiftReady[activePlayer]);
-  if (!ready) clearShift();
+  const alreadyShifted = !!game._shiftedThisTurn;
+  const ready = myTurn && !alreadyShifted && cdLeft === 0 && !!(game.shiftReady && game.shiftReady[activePlayer]);
 
   if (statusEl) {
-    if (ready) {
-      statusEl.textContent = pendingShiftDir
-        ? t('shift.picked', { dir: t('dir.' + pendingShiftDir) })
-        : t('shift.ready');
-    } else if (cdLeft > 0) {
-      statusEl.textContent = t('shift.cooldown', { n: cdLeft });
-    } else {
-      statusEl.textContent = '';
-    }
-  }
-
-  if (cancelBtn) {
-    cancelBtn.classList.toggle('hidden', !pendingShiftDir);
+    if (ready) statusEl.textContent = t('shift.ready');
+    else if (cdLeft > 0) statusEl.textContent = t('shift.cooldown', { n: cdLeft });
+    else statusEl.textContent = '';
   }
 
   bar.querySelectorAll('[data-dir]').forEach(btn => {
-    const d = btn.dataset.dir;
     btn.disabled = !ready;
-    btn.classList.toggle('on', ready && pendingShiftDir === d);
+    btn.classList.remove('on');
   });
 }
 
@@ -699,16 +686,16 @@ if ($('shiftbar')) {
     btn.onclick = () => {
       if (isAiTurn()) return;
       const dir = btn.dataset.dir;
-      pendingShiftDir = pendingShiftDir === dir ? null : dir;
-      rerender();
+      if (local && lg) {
+        const actor = aiMode ? 'X' : lg.turn;
+        const r = Game.shiftBoard(lg, actor, dir);
+        if (!r.ok) return showError(errText(r.error));
+        renderLocal();
+      } else {
+        sendMsg({ type: 'shift', dir });
+      }
     };
   });
-}
-if ($('shiftCancel')) {
-  $('shiftCancel').onclick = () => {
-    clearShift();
-    rerender();
-  };
 }
 
 // ---------- Arranque ----------

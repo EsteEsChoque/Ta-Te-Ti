@@ -134,6 +134,7 @@ function newGame(config = {}) {
     g.moveCount = 0;
     g.shiftCooldown = { X: 0, O: 0 };
     g.shiftReady = { X: false, O: false };
+    g._shiftedThisTurn = false;
   }
   if (mode === 'mine') {
     g.mines = { X: null, O: null };
@@ -221,7 +222,7 @@ function ensureShiftState(game) {
 function canShiftNow(game, symbol) {
   if (game.mode !== 'earthquake') return false;
   ensureShiftState(game);
-  return game.shiftCooldown[symbol] === 0 && !!game.shiftReady[symbol];
+  return game.shiftCooldown[symbol] === 0 && !!game.shiftReady[symbol] && !game._shiftedThisTurn;
 }
 
 function shiftEntities(game, dir) {
@@ -274,13 +275,33 @@ function applyShift(game, dir, symbol = null) {
   game.lastEvent = { type: 'earthquake', dir, by: symbol, lost };
 }
 
+// Desplaza el tablero al instante en el turno de `symbol`, sin consumir aún su colocación de ficha.
+function shiftBoard(game, symbol, dir) {
+  if (game.winner || game.draw) return err('GAME_OVER');
+  if (symbol !== game.turn) return err('NOT_YOUR_TURN');
+  if (game.mode !== 'earthquake') return err('SHIFT_UNAVAILABLE');
+  if (!EARTHQUAKE_DIRS.includes(dir)) return err('INVALID_DIR');
+  if (game._shiftedThisTurn) return err('SHIFT_ALREADY_USED');
+  if (!canShiftNow(game, symbol)) return err('SHIFT_COOLDOWN');
+
+  applyShift(game, dir, symbol);
+  game._shiftedThisTurn = true;
+  if (game.isSuper ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) {
+    game._shiftedThisTurn = false;
+  }
+  return OK;
+}
+
 // Habilitación desde la 2.ª jugada y luego cada 3 jugadas;
 // quien pateó espera 3 turnos propios para volver a poder hacerlo.
-function advanceEarthquakeCycle(game, symbol, shiftedThisTurn) {
+function advanceEarthquakeCycle(game, symbol) {
   if (game.mode !== 'earthquake') return;
   ensureShiftState(game);
 
-  if (!shiftedThisTurn && game.shiftCooldown[symbol] > 0) {
+  const alreadyShifted = !!game._shiftedThisTurn;
+  game._shiftedThisTurn = false;
+
+  if (!alreadyShifted && game.shiftCooldown[symbol] > 0) {
     game.shiftCooldown[symbol]--;
   }
 
@@ -315,16 +336,6 @@ function playMove(game, symbol, a) {
     if (game.active !== null && b !== game.active) return err('WRONG_SUB');
   }
 
-  let shiftedThisTurn = false;
-  if (a.shiftDir != null) {
-    if (game.mode !== 'earthquake') return err('SHIFT_UNAVAILABLE');
-    if (!EARTHQUAKE_DIRS.includes(a.shiftDir)) return err('INVALID_DIR');
-    if (!canShiftNow(game, symbol)) return err('SHIFT_COOLDOWN');
-    applyShift(game, a.shiftDir, symbol);
-    shiftedThisTurn = true;
-    if (sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) return OK;
-  }
-
   const cells = sup ? game.subs[b] : game.board;
   let idx = a.index;
   if (game.mode === 'gravity') {
@@ -347,7 +358,8 @@ function playMove(game, symbol, a) {
     minePos = sup ? { board: m.board, index: m.index } : m;
   }
 
-  game.lastEvent = null;
+  const keepEarthquakeEvent = game.mode === 'earthquake' && game._shiftedThisTurn && game.lastEvent && game.lastEvent.type === 'earthquake';
+  if (!keepEarthquakeEvent) game.lastEvent = null;
   game.lastMove = pos;
   let exploded = false;
 
@@ -372,7 +384,7 @@ function playMove(game, symbol, a) {
 
   const nextActive = () => { if (sup) game.active = game.subWinner[idx] ? null : idx; };
   if (exploded) {
-    if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol, shiftedThisTurn);
+    if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol);
     game.turn = opp;
     nextActive();
     return OK;
@@ -383,7 +395,7 @@ function playMove(game, symbol, a) {
     game.order[symbol].push(pos);
     if (game.order[symbol].length > game.limit) setCell(game, game.order[symbol].shift(), null);
   }
-  if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol, shiftedThisTurn);
+  if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol);
 
   if (sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) return OK;
   game.turn = opp;
@@ -538,7 +550,7 @@ function chooseAiMove(game, symbol, difficulty = 'impossible') {
 }
 
 const api = {
-  newGame, play, playTimeout, randomAction, viewFor, stepBlocks,
+  newGame, play, shiftBoard, playTimeout, randomAction, viewFor, stepBlocks,
   MODES, SIZES, TIMES, winLenFor, chooseAiMove, AI_DIFFS,
   BLOCK_SPAWN_TURNS, BLOCK_LIFE_TURNS, EARTHQUAKE_EVERY, EARTHQUAKE_FIRST_MOVE,
   SHIFT_COOLDOWN_TURNS, EARTHQUAKE_DIRS, SUPER_MINE_COOLDOWN_TURNS,

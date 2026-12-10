@@ -16,7 +16,7 @@ const prefs = {
   vol: store.get('vol', 50),
   muted: store.get('muted', false),
 };
-if (!I18N.dict[prefs.lang]) prefs.lang = 'es';
+if (!I18N.has(prefs.lang)) prefs.lang = 'es';
 if (!THEMES.includes(prefs.theme)) prefs.theme = 'dark';
 
 const isSuperGame = g => !!(g && (g.isSuper || g.size === 'super' || g.mode === 'super'));
@@ -342,7 +342,7 @@ function build(game) {
       sub.className = 'sub';
       cells[b] = [];
       for (let i = 0; i < 9; i++) {
-        const c = makeCellButton(game.mode, () => onCell(i, b), on => hoverSuperCol(b, i % 3, on));
+        const c = makeCellButton(game.mode, () => onCell(i, b), on => hoverCol(i % 3, on, b));
         sub.appendChild(c);
         cells[b][i] = c;
       }
@@ -359,13 +359,10 @@ function build(game) {
   }
 }
 
-function hoverCol(col, on) {
-  const n = gridSizeOf(last.game);
-  for (let r = 0; r < n; r++) cells[r * n + col].classList.toggle('colhover', on);
-}
-function hoverSuperCol(subIdx, col, on) {
-  if (!cells[subIdx]) return;
-  for (let r = 0; r < 3; r++) cells[subIdx][r * 3 + col].classList.toggle('colhover', on);
+function hoverCol(col, on, sub) {
+  const arr = sub === undefined ? cells : cells[sub];
+  const n = sub === undefined ? gridSizeOf(last.game) : 3;
+  if (arr) for (let r = 0; r < n; r++) arr[r * n + col].classList.toggle('colhover', on);
 }
 
 function onCell(i, sub) {
@@ -451,7 +448,7 @@ function render(state) {
     const showCd = game.mode === 'mine' && sup;
     cdEl.classList.toggle('hidden', !showCd);
     cdEl.textContent = showCd
-      ? (cdLeft > 0 ? `💣 Próxima mina en ${cdLeft} ${cdLeft === 1 ? 'turno' : 'turnos'}` : '💣 Mina lista para colocar')
+      ? (cdLeft > 0 ? t('mine.cooldown', { n: cdLeft }) : t('mine.available'))
       : '';
   }
 
@@ -478,8 +475,7 @@ function render(state) {
   $('status').textContent = statusText(state, xs, os, aiThinking, myTurn);
   $('event').textContent = eventText(game);
 
-  if (sup) renderSuper(game, myTurn, game.myMine, game.lastEvent);
-  else renderGrid(game, myTurn, game.myMine, game.lastEvent);
+  renderBoard(game, myTurn);
 
   $('minebar').classList.toggle('off', !canMine);
   if (canMine) {
@@ -499,75 +495,42 @@ function render(state) {
   if (window.Stage) Stage.sync(state, { local, aiMode });
 }
 
-function renderGrid(game, myTurn, myMine, ev) {
-  const n = gridSizeOf(game);
+// Pinta todas las casillas, sea grilla o super tateti. Las posiciones se comparan por clave: "i" o "tablero:i".
+function renderBoard(game, myTurn) {
+  const sup = isSuperGame(game), n = gridSizeOf(game), ev = game.lastEvent;
+  const over = !!(game.winner || game.draw), isMineMode = game.mode === 'mine';
+  const key = (b, i) => (sup ? `${b}:${i}` : `${i}`);
+  const keyOf = p => (p == null ? null : typeof p === 'object' ? key(p.board, p.index) : key(0, p));
+
   const oldest = new Set();
   if (game.mode === 'limit' && game.order) {
-    ['X', 'O'].forEach(p => { if (game.order[p].length === game.limit) oldest.add(game.order[p][0]); });
+    ['X', 'O'].forEach(p => { if (game.order[p].length === game.limit) oldest.add(keyOf(game.order[p][0])); });
   }
-  const blockOf = new Map((game.blocks || []).map(b => [b.index, b]));
+  const blockOf = new Map((game.blocks || []).map(b => [key(b.board, b.index), b]));
+  const mineKey = isMineMode ? keyOf(game.myMine) : null;
+  const pendKey = isMineMode ? keyOf(pendingMine) : null;
+  const lastKey = keyOf(game.lastMove);
+  const boomKey = ev && ev.type === 'explosion' ? key(ev.board, ev.index) : null;
 
-  cells.forEach((c, i) => {
-    const val = game.board[i];
-    const blk = blockOf.get(i);
-    let free = game.mode === 'gravity' ? !game.board[i % n] : (!val && !blk);
-    if (!placingMine && pendingMine === i) free = false;
-    paintCell(c, {
-      val,
-      isMine: game.mode === 'mine' && i === myMine,
-      isPending: game.mode === 'mine' && i === pendingMine,
-      isBoom: !!(ev && ev.type === 'explosion' && ev.index === i),
-      isWin: !!(game.line && game.line.includes(i)),
-      isLast: game.lastMove === i,
-      isOld: oldest.has(i),
-      blk,
-      free,
-      canAct: myTurn,
-    });
-  });
-}
-
-function renderSuper(game, myTurn, myMine, ev) {
-  const subs = $('board').children;
-  const oldest = new Set();
-  if (game.mode === 'limit' && game.order) {
-    ['X', 'O'].forEach(p => {
-      if (game.order[p].length === game.limit) {
-        const old = game.order[p][0];
-        if (old && typeof old === 'object') oldest.add(`${old.board}:${old.index}`);
-      }
-    });
-  }
-  const blockMap = new Map();
-  (game.blocks || []).forEach(b => { if (b && typeof b === 'object') blockMap.set(`${b.board}:${b.index}`, b); });
-
-  const sameObj = (a, b, idx) => !!(a && typeof a === 'object' && a.board === b && a.index === idx);
-
-  for (let b = 0; b < 9; b++) {
-    const w = game.subWinner[b];
-    const playable = !game.winner && !game.draw && !w && (game.active === null || game.active === b);
-    subs[b].className = 'sub' + (playable ? ' active' : '') + (game.line && game.line.includes(b) ? ' win' : '');
-    if (w) subs[b].dataset.w = w; else delete subs[b].dataset.w;
-
-    for (let i = 0; i < 9; i++) {
-      const val = game.subs[b][i];
-      const key = `${b}:${i}`;
-      const blk = blockMap.get(key);
-      let free = game.mode === 'gravity' ? (playable && !game.subs[b][i % 3]) : (playable && !val && !blk);
-      if (!placingMine && sameObj(pendingMine, b, i)) free = false;
-      paintCell(cells[b][i], {
-        val,
-        isMine: game.mode === 'mine' && sameObj(myMine, b, i),
-        isPending: game.mode === 'mine' && sameObj(pendingMine, b, i),
-        isBoom: !!(ev && ev.type === 'explosion' && ev.board === b && ev.index === i),
-        isWin: false,
-        isLast: sameObj(game.lastMove, b, i),
-        isOld: oldest.has(key),
-        blk,
-        free,
-        canAct: myTurn,
-      });
+  for (let b = 0; b < (sup ? 9 : 1); b++) {
+    const w = sup ? game.subWinner[b] : null;
+    const playable = !sup || (!over && !w && (game.active === null || game.active === b));
+    if (sup) {
+      const sub = $('board').children[b];
+      sub.className = 'sub' + (playable ? ' active' : '') + (game.line && game.line.includes(b) ? ' win' : '');
+      if (w) sub.dataset.w = w; else delete sub.dataset.w;
     }
+    const vals = sup ? game.subs[b] : game.board;
+    (sup ? cells[b] : cells).forEach((c, i) => {
+      const k = key(b, i), val = vals[i], blk = blockOf.get(k);
+      let free = playable && (game.mode === 'gravity' ? !vals[i % n] : (!val && !blk));
+      if (!placingMine && pendKey === k) free = false;
+      paintCell(c, {
+        val, blk, free, canAct: myTurn,
+        isMine: mineKey === k, isPending: pendKey === k, isBoom: boomKey === k, isLast: lastKey === k,
+        isWin: !sup && !!(game.line && game.line.includes(i)), isOld: oldest.has(k),
+      });
+    });
   }
 }
 

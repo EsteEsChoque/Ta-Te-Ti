@@ -59,9 +59,16 @@
   --panel-shadow:0 0 0 3px #e9dfc0, 0 0 0 4px #8d7a45, 0 12px 26px rgba(60,45,20,.45);
   --piece-shadow:1px 1px 0 rgba(156,122,44,.55); --title-shadow:none;
   --glyph-alpha:.14; --glow:0;
+  /* imágenes reutilizadas por el tema (se definen una sola vez) */
+  --marble:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Crect width='360' height='360' fill='%23f4efe2'/%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='turbulence' baseFrequency='.006 .016' numOctaves='4' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42  0 0 0 0 .40  0 0 0 0 .38  -2.2 0 0 0 1.05'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23m)' opacity='.32'/%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5  0 0 0 0 .45  0 0 0 0 .35  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23g)'/%3E%3C/svg%3E");
+  --meander:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='14'%3E%3Cpath d='M0 12V2h10v8H4V5h3M16 12V2h10v8h-6V5h3' fill='none' stroke='%239c7a2c' stroke-width='1.6' stroke-linecap='square'/%3E%3Cpath d='M0 13.2H32' stroke='%239c7a2c' stroke-width='1.2'/%3E%3C/svg%3E");
+  --column:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='58' viewBox='0 0 110 58'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23bdb398'/%3E%3Cstop offset='.4' stop-color='%23f7f2e3'/%3E%3Cstop offset='1' stop-color='%23aaa088'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='106' height='10' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Cpath d='M10 12h90c0 14-6 22-14 22H24c-8 0-14-8-14-22Z' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Cg fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'%3E%3Ccircle cx='17' cy='26' r='11'/%3E%3Ccircle cx='93' cy='26' r='11'/%3E%3C/g%3E%3Cg fill='none' stroke='%237c725b' stroke-width='1.5'%3E%3Ccircle cx='17' cy='26' r='6'/%3E%3Ccircle cx='93' cy='26' r='6'/%3E%3Ccircle cx='17' cy='26' r='2'/%3E%3Ccircle cx='93' cy='26' r='2'/%3E%3C/g%3E%3Crect x='20' y='34' width='70' height='8' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='17' y='44' width='76' height='12' rx='2' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3C/svg%3E") 50% 0/110px 58px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='46' viewBox='0 0 110 46'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23bdb398'/%3E%3Cstop offset='.4' stop-color='%23f7f2e3'/%3E%3Cstop offset='1' stop-color='%23aaa088'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='17' y='0' width='76' height='8' rx='2' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='12' y='9' width='86' height='10' rx='5' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='14' y='20' width='82' height='8' rx='3' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='4' y='29' width='102' height='15' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3C/svg%3E") 50% 100%/110px 46px no-repeat,
+    repeating-linear-gradient(90deg, rgba(90,78,52,.38) 0 2px, rgba(255,255,255,0) 2px 5px, rgba(255,255,255,.35) 5px 7px, rgba(255,255,255,0) 7px 10px) 50% 0/76px 100% no-repeat,
+    linear-gradient(90deg,#aaa088 0%,#e9e2cc 22%,#faf6ea 45%,#d6ceb6 75%,#9f9579 100%) 50% 0/76px 100% no-repeat;
   --page-bg:radial-gradient(900px 600px at 50% 40%, rgba(255,250,230,.55), transparent 70%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='330' viewBox='-130 0 520 330'%3E%3Cdefs%3E%3ClinearGradient id='r' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%235b4e35'/%3E%3Cstop offset='.5' stop-color='%238a7a57'/%3E%3Cstop offset='1' stop-color='%235b4e35'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23cfc6b0'/%3E%3Cstop offset='.45' stop-color='%23f6f1e4'/%3E%3Cstop offset='1' stop-color='%23b9af97'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M60 280V90a70 70 0 0 1 140 0V280Z' fill='%23efe6c8' opacity='.8'/%3E%3Cpath d='M70 280V92a60 60 0 0 1 120 0V280Z' fill='url(%23r)' stroke='%234a3f2a' stroke-width='3'/%3E%3Cpath d='M70 280V92a60 60 0 0 1 120 0' fill='none' stroke='%232a2316' stroke-width='6' opacity='.25'/%3E%3Cpath d='M92 262c0-34 14-46 38-50 24 4 38 16 38 50Z' fill='url(%23b)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='122' y='190' width='16' height='26' rx='5' fill='url(%23b)'/%3E%3Cellipse cx='130' cy='172' rx='19' ry='25' fill='url(%23b)' stroke='%237c725b' stroke-width='1.5'/%3E%3Cpath d='M110 168c0-22 10-30 20-30s20 8 20 30c-4-12-10-16-20-16s-16 4-20 16Z' fill='%23d9d0ba' stroke='%237c725b' stroke-width='1.2'/%3E%3Cpath d='M119 176h5M136 176h5M128 184v6' stroke='%238c826a' stroke-width='1.6' stroke-linecap='round'/%3E%3Crect x='84' y='262' width='92' height='18' fill='url(%23b)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='54' y='280' width='152' height='14' fill='%23e4dcc6' stroke='%238d805c' stroke-width='2'/%3E%3C/svg%3E") 50% 100%/520px 330px repeat-x,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%23cdc19f'/%3E%3Cg fill='none' stroke='%238d805c' stroke-width='2' opacity='.75'%3E%3Cpath d='M0 1H120M0 31H120M0 1V31M60 31V61M120 1V31'/%3E%3C/g%3E%3Cg fill='none' stroke='%23efe6c8' stroke-width='1' opacity='.55'%3E%3Cpath d='M0 3H120M0 33H120'/%3E%3C/g%3E%3Cfilter id='s' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35  0 0 0 0 .3  0 0 0 0 .2  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23s)'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%23cdc19f'/%3E%3Cg fill='none' stroke='%238d805c' stroke-width='2' opacity='.75'%3E%3Cpath d='M0 1H120M0 31H120M0 1V31M60 31V61M120 1V31'/%3E%3C/g%3E%3Cg fill='none' stroke='%23efe6c8' stroke-width='1' opacity='.55'%3E%3Cpath d='M0 3H120M0 33H120'/%3E%3C/g%3E%3Cfilter id='s' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35  0 0 0 0 .3  0 0 0 0 .2  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23s)'/%3E%3C/svg%3E") 0 0/120px 60px;
 }
 
 [data-theme="medieval"] {
@@ -80,10 +87,17 @@
   --panel-shadow:0 0 0 2px #8a6a38, 0 14px 34px rgba(0,0,0,.75), inset 0 0 50px rgba(110,70,20,.35);
   --piece-shadow:0 1px 0 rgba(255,240,190,.6); --title-shadow:none;
   --glyph-alpha:.2; --glow:0; --glyph-mode:heraldic;
+  /* imágenes reutilizadas por el tema (se definen una sola vez) */
+  --parchment:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Crect width='300' height='300' fill='%23ead9a8'/%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .02' numOctaves='5' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55  0 0 0 0 .38  0 0 0 0 .16  0 0 0 .75 -.12'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23p)'/%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .1  0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E");
+  --shield:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M16 10H84V48C84 75 64 90 50 97C36 90 16 75 16 48Z' fill='%231d3f78' stroke='%23a8801f' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M50 18V88M24 42H76' stroke='%23e6c35a' stroke-width='9'/%3E%3Ccircle cx='50' cy='42' r='8' fill='%23a8801f' stroke='%235a410d' stroke-width='2'/%3E%3Cpath d='M22 16H78' stroke='%23fff' stroke-opacity='.25' stroke-width='3'/%3E%3C/svg%3E");
+  --bow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M34 8C86 28 86 72 34 92' fill='none' stroke='%235a3515' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M34 8L40 50L34 92' fill='none' stroke='%232b1d12' stroke-width='1.8'/%3E%3Cpath d='M8 50H94' stroke='%233a2410' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M96 50L80 41V59Z' fill='%234a4a52' stroke='%231b1b20' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M10 50L2 42M10 50L2 58M20 50L12 42M20 50L12 58' stroke='%239b1c1c' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  --banner:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='300' viewBox='0 0 96 300'%3E%3Cdefs%3E%3ClinearGradient id='r' x1='0' y1='0' x2='1'%3E%3Cstop offset='0' stop-color='%236e1414'/%3E%3Cstop offset='.5' stop-color='%23a51f1f'/%3E%3Cstop offset='1' stop-color='%236e1414'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='6' width='92' height='9' rx='4' fill='%233b2a16' stroke='%2315110d' stroke-width='2'/%3E%3Ccircle cx='4' cy='10' r='6' fill='%23c9a23c'/%3E%3Ccircle cx='92' cy='10' r='6' fill='%23c9a23c'/%3E%3Cpath d='M10 15H86V250L48 286L10 250Z' fill='url(%23r)' stroke='%232a0a0a' stroke-width='3'/%3E%3Cpath d='M16 21H80V246L48 278L16 246Z' fill='none' stroke='%23d9b24a' stroke-width='2.5'/%3E%3Cpath d='M30 60H66V120c0 22-18 36-18 36S30 142 30 120Z' fill='%231b1410' stroke='%23d9b24a' stroke-width='3'/%3E%3Cpath d='M48 66V148M33 92H63' stroke='%23d9b24a' stroke-width='5'/%3E%3Cpath d='M30 190l8-14 10 10 10-10 8 14Z' fill='%23d9b24a'/%3E%3Ccircle cx='48' cy='212' r='5' fill='%23d9b24a'/%3E%3C/svg%3E");
+  --dragon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 200'%3E%3Cdefs%3E%3ClinearGradient id='d' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%239a1f1f'/%3E%3Cstop offset='1' stop-color='%233b0a0a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg stroke='%23d9b24a' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round' fill='url(%23d)'%3E%3Cpath d='M120 98L40 30Q64 52 78 50L84 2Q98 36 112 40L142 0Q138 40 150 56L172 30Q166 70 152 82Z'/%3E%3Cpath d='M20 170C40 176 60 162 70 142C80 120 100 96 122 94C142 92 150 76 158 56C164 40 172 28 188 24L198 10L202 28L226 30L252 40L256 48L240 54L214 56C204 72 190 88 178 104C174 124 168 146 162 160L170 186L150 186L142 164C128 168 112 168 102 162L100 188L80 188L84 162C64 166 44 160 30 178L20 170Z'/%3E%3C/g%3E%3Cg fill='%23d9b24a' stroke='none'%3E%3Cpath d='M150 62l10-6-2 12zM136 82l10-4-4 11zM118 94l9-1-6 9zM98 108l8 1-7 7z'/%3E%3Cpath d='M14 168l-8 4 8 4z'/%3E%3C/g%3E%3Cpath d='M198 12L190 2L204 8Z' fill='%23d9b24a'/%3E%3Ccircle cx='221' cy='36' r='3' fill='%23ffd24a' stroke='none'/%3E%3C/svg%3E");
+  --stud:radial-gradient(circle at 50% 40%, #fff0b0 0 1px, #d9b24a 2px, #8a6a20 5px, transparent 5.5px);
   --page-bg:radial-gradient(600px 460px at 12% 30%, rgba(255,160,50,.30), transparent 65%),
     radial-gradient(600px 460px at 88% 30%, rgba(255,160,50,.30), transparent 65%),
     radial-gradient(1200px 800px at 50% 50%, transparent 40%, rgba(0,0,0,.55) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='80'%3E%3Crect width='160' height='80' fill='%233d3731'/%3E%3Cg fill='none' stroke='%2315110d' stroke-width='3'%3E%3Cpath d='M0 1H160M0 41H160M0 1V41M80 41V81M160 1V41'/%3E%3C/g%3E%3Cg fill='none' stroke='%236a6156' stroke-width='1' opacity='.6'%3E%3Cpath d='M0 4H160M0 44H160'/%3E%3C/g%3E%3Cfilter id='s' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.6' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1  0 0 0 0 .08  0 0 0 0 .06  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='80' filter='url(%23s)'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='80'%3E%3Crect width='160' height='80' fill='%233d3731'/%3E%3Cg fill='none' stroke='%2315110d' stroke-width='3'%3E%3Cpath d='M0 1H160M0 41H160M0 1V41M80 41V81M160 1V41'/%3E%3C/g%3E%3Cg fill='none' stroke='%236a6156' stroke-width='1' opacity='.6'%3E%3Cpath d='M0 4H160M0 44H160'/%3E%3C/g%3E%3Cfilter id='s' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.6' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1  0 0 0 0 .08  0 0 0 0 .06  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='80' filter='url(%23s)'/%3E%3C/svg%3E") 0 0/160px 80px;
 }
 
 /* ---------- Base y controles ---------- */
@@ -284,119 +298,89 @@ body.ingame #bg { opacity:0; }
 }
 
 /* ---------- Tema romano ---------- */
-[data-theme="roman"] body { background-size:auto, 520px 330px, 120px 60px; background-position:50% 40%, 50% 100%, 0 0; background-repeat:no-repeat, repeat-x, repeat; }
 [data-theme="roman"] .panel, [data-theme="roman"] .overlay .card {
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='14'%3E%3Cpath d='M0 12V2h10v8H4V5h3M16 12V2h10v8h-6V5h3' fill='none' stroke='%239c7a2c' stroke-width='1.6' stroke-linecap='square'/%3E%3Cpath d='M0 13.2H32' stroke='%239c7a2c' stroke-width='1.2'/%3E%3C/svg%3E") 0 0/32px 14px repeat-x,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='14'%3E%3Cpath d='M0 12V2h10v8H4V5h3M16 12V2h10v8h-6V5h3' fill='none' stroke='%239c7a2c' stroke-width='1.6' stroke-linecap='square'/%3E%3Cpath d='M0 13.2H32' stroke='%239c7a2c' stroke-width='1.2'/%3E%3C/svg%3E") 0 100%/32px 14px repeat-x,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Crect width='360' height='360' fill='%23f4efe2'/%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='turbulence' baseFrequency='.006 .016' numOctaves='4' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42  0 0 0 0 .40  0 0 0 0 .38  -2.2 0 0 0 1.05'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23m)' opacity='.32'/%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5  0 0 0 0 .45  0 0 0 0 .35  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23g)'/%3E%3C/svg%3E") 0 0/360px 360px,
-    #f4efe2;
-}
+  background:var(--meander) 0 0/32px 14px repeat-x, var(--meander) 0 100%/32px 14px repeat-x, var(--marble) 0 0/360px 360px, #f4efe2; }
 [data-theme="roman"] .panel { padding-top:30px; padding-bottom:30px; }
 [data-theme="roman"] h1 { color:#4a3b22; letter-spacing:.32em; text-indent:.32em; text-shadow:0 1px 0 rgba(255,255,255,.75), 0 -1px 0 rgba(40,28,10,.45); position:relative; padding-top:20px; }
 [data-theme="roman"] h1::before { content:""; position:absolute; left:50%; top:0; width:210px; height:16px; transform:translateX(-50%); background:linear-gradient(#fbf7ea,#bfb28c); clip-path:polygon(0 100%,50% 0,100% 100%); filter:drop-shadow(0 1px 0 #8d7a45); }
 [data-theme="roman"] h1::after { content:"· S·P·Q·R ·"; display:block; font-size:10px; letter-spacing:.35em; margin-top:2px; color:#6f6247; text-shadow:0 1px 0 rgba(255,255,255,.7); }
-[data-theme="roman"] .cell { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Crect width='360' height='360' fill='%23f4efe2'/%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='turbulence' baseFrequency='.006 .016' numOctaves='4' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42  0 0 0 0 .40  0 0 0 0 .38  -2.2 0 0 0 1.05'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23m)' opacity='.32'/%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5  0 0 0 0 .45  0 0 0 0 .35  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23g)'/%3E%3C/svg%3E") 0 0/360px 360px, #faf6ea; box-shadow:inset 1px 1px 0 #fff, inset -1px -1px 0 rgba(120,100,50,.35); }
+[data-theme="roman"] .cell { background:var(--marble) 0 0/360px 360px, #faf6ea; box-shadow:inset 1px 1px 0 #fff, inset -1px -1px 0 rgba(120,100,50,.35); counter-increment:rc; }
 [data-theme="roman"] .cell:hover:not(:disabled):not(.last) { background:#efe5c4; }
+[data-theme="roman"] .cell.win, [data-theme="medieval"] .cell.win { background:var(--win); }
+[data-theme="roman"] .cell.boom, [data-theme="medieval"] .cell.boom { background:var(--boom); }
 [data-theme="roman"] .cell.blocked { background:repeating-linear-gradient(45deg,#cfc4a2 0 6px,#e6dfc9 6px 12px); }
 [data-theme="roman"] #board { counter-reset:rc; }
-[data-theme="roman"] .cell { counter-increment:rc; }
 [data-theme="roman"] .cell:empty::before { content:counter(rc, upper-roman); font-size:.3em; letter-spacing:.05em; color:rgba(110,92,52,.42); text-shadow:0 1px 0 rgba(255,255,255,.9), 0 -1px 0 rgba(60,40,10,.2); pointer-events:none; }
 [data-theme="roman"] .sub .cell:empty::before { display:none; }
 [data-theme="roman"] .sub { background:#ece4cd; }
 [data-theme="roman"] button.primary, [data-theme="roman"] .seg button.on, [data-theme="roman"] .modes button.on { background:linear-gradient(#a82424,#7a1515); }
 
+/* Columnas a los costados: fuera de partida desde 980px; en partida solo si sobra lugar (1500px) */
 @media (min-width:980px) {
-  [data-theme="roman"] body:not(.ingame)::before,
-  [data-theme="roman"] body:not(.ingame)::after,
-  [data-theme="roman"] body.ingame::before,
-  [data-theme="roman"] body.ingame::after {
-    content:""; position:fixed; top:0; bottom:0; width:110px; z-index:0; pointer-events:none;
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='58' viewBox='0 0 110 58'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23bdb398'/%3E%3Cstop offset='.4' stop-color='%23f7f2e3'/%3E%3Cstop offset='1' stop-color='%23aaa088'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='106' height='10' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Cpath d='M10 12h90c0 14-6 22-14 22H24c-8 0-14-8-14-22Z' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Cg fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'%3E%3Ccircle cx='17' cy='26' r='11'/%3E%3Ccircle cx='93' cy='26' r='11'/%3E%3C/g%3E%3Cg fill='none' stroke='%237c725b' stroke-width='1.5'%3E%3Ccircle cx='17' cy='26' r='6'/%3E%3Ccircle cx='93' cy='26' r='6'/%3E%3Ccircle cx='17' cy='26' r='2'/%3E%3Ccircle cx='93' cy='26' r='2'/%3E%3C/g%3E%3Crect x='20' y='34' width='70' height='8' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='17' y='44' width='76' height='12' rx='2' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3C/svg%3E") 50% 0/110px 58px no-repeat,
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='46' viewBox='0 0 110 46'%3E%3Cdefs%3E%3ClinearGradient id='c' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23bdb398'/%3E%3Cstop offset='.4' stop-color='%23f7f2e3'/%3E%3Cstop offset='1' stop-color='%23aaa088'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='17' y='0' width='76' height='8' rx='2' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='12' y='9' width='86' height='10' rx='5' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='14' y='20' width='82' height='8' rx='3' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3Crect x='4' y='29' width='102' height='15' fill='url(%23c)' stroke='%237c725b' stroke-width='1.5'/%3E%3C/svg%3E") 50% 100%/110px 46px no-repeat,
-      repeating-linear-gradient(90deg, rgba(90,78,52,.38) 0 2px, rgba(255,255,255,0) 2px 5px, rgba(255,255,255,.35) 5px 7px, rgba(255,255,255,0) 7px 10px) 50% 0/76px 100% no-repeat,
-      linear-gradient(90deg,#aaa088 0%,#e9e2cc 22%,#faf6ea 45%,#d6ceb6 75%,#9f9579 100%) 50% 0/76px 100% no-repeat;
-    filter:drop-shadow(0 0 12px rgba(40,28,10,.4));
-  }
+  [data-theme="roman"] body::before, [data-theme="roman"] body::after { content:""; position:fixed; top:0; bottom:0; width:110px; z-index:0; pointer-events:none; background:var(--column); filter:drop-shadow(0 0 12px rgba(40,28,10,.4)); }
   [data-theme="roman"] body::before { left:6px; }
   [data-theme="roman"] body::after { right:6px; }
-  [data-theme="roman"] body.ingame:not(.force-cols)::before,
-  [data-theme="roman"] body.ingame:not(.force-cols)::after { content:none; }
+  [data-theme="roman"] body.ingame::before, [data-theme="roman"] body.ingame::after { content:none; }
 }
 @media (min-width:1500px) {
-  [data-theme="roman"] body.ingame::before,
-  [data-theme="roman"] body.ingame::after { content:""; }
+  [data-theme="roman"] body.ingame::before, [data-theme="roman"] body.ingame::after { content:""; }
 }
 @media (max-width:767px) {
-  [data-theme="roman"] h1 { font-size:28px; padding-top:0; }
+  [data-theme="roman"] h1 { padding-top:0; }
   [data-theme="roman"] h1::before, [data-theme="roman"] h1::after { display:none; }
   [data-theme="roman"] .panel { padding-top:24px; padding-bottom:24px; }
 }
 
 /* ---------- Tema medieval ---------- */
-[data-theme="medieval"] body { background-size:auto, auto, auto, 160px 80px; background-repeat:no-repeat, no-repeat, no-repeat, repeat; }
-[data-theme="medieval"] button, [data-theme="medieval"] .card h2 { font-family:var(--btn-font); letter-spacing:.5px; text-shadow:0 1px 0 #000; }
+[data-theme="medieval"] button, [data-theme="medieval"] .card h2, [data-theme="medieval"] #modeBadge { font-family:var(--btn-font); letter-spacing:.5px; }
+[data-theme="medieval"] button { text-shadow:0 1px 0 #000; }
 [data-theme="medieval"] h1 { color:#f3dc9a; font-size:46px; font-weight:400; letter-spacing:2px; text-shadow:0 2px 0 #000, 0 -1px 0 rgba(255,235,170,.35), 0 0 18px rgba(255,170,50,.55); }
 [data-theme="medieval"] h1::before, [data-theme="medieval"] h1::after { content:"⚜"; font-size:.5em; vertical-align:middle; margin:0 .5em; color:#d9b24a; }
 [data-theme="medieval"] #version { color:#cdb98a; }
-[data-theme="medieval"] #modeBadge { font-family:var(--btn-font); }
-
 [data-theme="medieval"] .cell {
-  font-family:var(--font);
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Crect width='300' height='300' fill='%23ead9a8'/%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .02' numOctaves='5' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55  0 0 0 0 .38  0 0 0 0 .16  0 0 0 .75 -.12'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23p)'/%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .1  0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E") 0 0/300px 300px, #f3e6bd;
+  font-family:var(--font); background:var(--parchment) 0 0/300px 300px, #f3e6bd;
   box-shadow:inset 0 0 0 2px rgba(243,230,189,.7), inset 0 0 0 3px rgba(106,76,38,.55), inset 0 0 10px rgba(110,70,20,.35);
 }
 [data-theme="medieval"] .cell:hover:not(:disabled):not(.last) { background:#e6d194; }
 [data-theme="medieval"] .cell.last { box-shadow:inset 0 0 0 3px var(--last); }
 [data-theme="medieval"] .cell.blocked { background:repeating-linear-gradient(45deg,#3d3731 0 6px,#5a5248 6px 12px); color:#ddd; }
+/* O = escudo, X = arco y flecha (la letra queda oculta pero sigue en el DOM) */
 [data-theme="medieval"] .cell.X, [data-theme="medieval"] .cell.O { font-size:0; color:transparent; text-shadow:none; }
-[data-theme="medieval"] .cell.X::after, [data-theme="medieval"] .cell.O::after { content:""; position:absolute; inset:14%; background-position:center; background-size:contain; background-repeat:no-repeat; filter:drop-shadow(0 2px 1px rgba(40,20,5,.45)); }
+[data-theme="medieval"] .cell.X::after, [data-theme="medieval"] .cell.O::after { content:""; position:absolute; inset:14%; background:center/contain no-repeat; filter:drop-shadow(0 2px 1px rgba(40,20,5,.45)); }
 [data-theme="medieval"] .sub .cell.X::after, [data-theme="medieval"] .sub .cell.O::after { inset:8%; }
-[data-theme="medieval"] .cell.O::after { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M16 10H84V48C84 75 64 90 50 97C36 90 16 75 16 48Z' fill='%231d3f78' stroke='%23a8801f' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M50 18V88M24 42H76' stroke='%23e6c35a' stroke-width='9'/%3E%3Ccircle cx='50' cy='42' r='8' fill='%23a8801f' stroke='%235a410d' stroke-width='2'/%3E%3Cpath d='M22 16H78' stroke='%23fff' stroke-opacity='.25' stroke-width='3'/%3E%3C/svg%3E"); }
-[data-theme="medieval"] .cell.X::after { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M34 8C86 28 86 72 34 92' fill='none' stroke='%235a3515' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M34 8L40 50L34 92' fill='none' stroke='%232b1d12' stroke-width='1.8'/%3E%3Cpath d='M8 50H94' stroke='%233a2410' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M96 50L80 41V59Z' fill='%234a4a52' stroke='%231b1b20' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M10 50L2 42M10 50L2 58M20 50L12 42M20 50L12 58' stroke='%239b1c1c' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"); }
+[data-theme="medieval"] .cell.O::after { background-image:var(--shield); }
+[data-theme="medieval"] .cell.X::after { background-image:var(--bow); }
 [data-theme="medieval"] .sub { background:#e2cf98; }
 [data-theme="medieval"] button.primary, [data-theme="medieval"] .seg button.on, [data-theme="medieval"] .modes button.on { background:linear-gradient(#a82424,#6e1414); border-color:#d9b24a; }
 
+/* Pergamino viejo: el panel usa un ::before con bordes quemados (filtro #burn en index.html) */
 [data-theme="medieval"] .panel { position:relative; isolation:isolate; background:none; border:0; box-shadow:none; padding:30px 28px; }
 [data-theme="medieval"] .panel::before {
   content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; filter:url(#burn);
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Crect width='300' height='300' fill='%23ead9a8'/%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .02' numOctaves='5' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55  0 0 0 0 .38  0 0 0 0 .16  0 0 0 .75 -.12'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23p)'/%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .1  0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E") 0 0/300px 300px, #ead9a8;
+  background:var(--parchment) 0 0/300px 300px, #ead9a8;
   box-shadow:inset 0 0 0 4px #1a0b03, inset 0 0 14px 8px #3a1606, inset 0 0 38px 16px rgba(120,55,12,.75), inset 0 0 90px 30px rgba(150,90,30,.30), 0 12px 30px rgba(0,0,0,.7);
 }
 [data-theme="medieval"] .overlay .card {
-  background:radial-gradient(circle at 50% 40%, #fff0b0 0 1px, #d9b24a 2px, #8a6a20 5px, transparent 5.5px) 10px 10px/14px 14px no-repeat,
-    radial-gradient(circle at 50% 40%, #fff0b0 0 1px, #d9b24a 2px, #8a6a20 5px, transparent 5.5px) calc(100% - 10px) 10px/14px 14px no-repeat,
-    radial-gradient(circle at 50% 40%, #fff0b0 0 1px, #d9b24a 2px, #8a6a20 5px, transparent 5.5px) 10px calc(100% - 10px)/14px 14px no-repeat,
-    radial-gradient(circle at 50% 40%, #fff0b0 0 1px, #d9b24a 2px, #8a6a20 5px, transparent 5.5px) calc(100% - 10px) calc(100% - 10px)/14px 14px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Crect width='300' height='300' fill='%23ead9a8'/%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .02' numOctaves='5' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55  0 0 0 0 .38  0 0 0 0 .16  0 0 0 .75 -.12'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23p)'/%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .1  0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E") 0 0/300px 300px, #ead9a8;
-  border:5px solid #20150b;
-  box-shadow:inset 0 0 40px 10px rgba(120,55,12,.55), 0 12px 30px rgba(0,0,0,.7);
+  background:var(--stud) 10px 10px/14px 14px no-repeat, var(--stud) calc(100% - 10px) 10px/14px 14px no-repeat,
+    var(--stud) 10px calc(100% - 10px)/14px 14px no-repeat, var(--stud) calc(100% - 10px) calc(100% - 10px)/14px 14px no-repeat,
+    var(--parchment) 0 0/300px 300px, #ead9a8;
+  border:5px solid #20150b; box-shadow:inset 0 0 40px 10px rgba(120,55,12,.55), 0 12px 30px rgba(0,0,0,.7);
 }
 
+/* Estandartes (body) y dragones (main) en los costados, solo fuera de partida */
 @media (min-width:980px) {
-  [data-theme="medieval"] body:not(.ingame)::before,
-  [data-theme="medieval"] body:not(.ingame)::after {
+  [data-theme="medieval"] body:not(.ingame)::before, [data-theme="medieval"] body:not(.ingame)::after {
     content:""; position:fixed; top:0; width:96px; height:300px; z-index:0; pointer-events:none;
-    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='300' viewBox='0 0 96 300'%3E%3Cdefs%3E%3ClinearGradient id='r' x1='0' y1='0' x2='1'%3E%3Cstop offset='0' stop-color='%236e1414'/%3E%3Cstop offset='.5' stop-color='%23a51f1f'/%3E%3Cstop offset='1' stop-color='%236e1414'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='6' width='92' height='9' rx='4' fill='%233b2a16' stroke='%2315110d' stroke-width='2'/%3E%3Ccircle cx='4' cy='10' r='6' fill='%23c9a23c'/%3E%3Ccircle cx='92' cy='10' r='6' fill='%23c9a23c'/%3E%3Cpath d='M10 15H86V250L48 286L10 250Z' fill='url(%23r)' stroke='%232a0a0a' stroke-width='3'/%3E%3Cpath d='M16 21H80V246L48 278L16 246Z' fill='none' stroke='%23d9b24a' stroke-width='2.5'/%3E%3Cpath d='M30 60H66V120c0 22-18 36-18 36S30 142 30 120Z' fill='%231b1410' stroke='%23d9b24a' stroke-width='3'/%3E%3Cpath d='M48 66V148M33 92H63' stroke='%23d9b24a' stroke-width='5'/%3E%3Cpath d='M30 190l8-14 10 10 10-10 8 14Z' fill='%23d9b24a'/%3E%3Ccircle cx='48' cy='212' r='5' fill='%23d9b24a'/%3E%3C/svg%3E") 0 0/96px 300px no-repeat;
-    filter:drop-shadow(0 6px 8px rgba(0,0,0,.6));
+    background:var(--banner) 0 0/96px 300px no-repeat; filter:drop-shadow(0 6px 8px rgba(0,0,0,.6));
   }
   [data-theme="medieval"] body:not(.ingame)::before { left:40px; }
   [data-theme="medieval"] body:not(.ingame)::after { right:40px; }
-
-  [data-theme="medieval"] body:not(.ingame) main::before,
-  [data-theme="medieval"] body:not(.ingame) main::after {
+  [data-theme="medieval"] body:not(.ingame) main::before, [data-theme="medieval"] body:not(.ingame) main::after {
     content:""; position:fixed; bottom:0; width:300px; height:230px; z-index:0; pointer-events:none; opacity:.92;
-    filter:drop-shadow(0 4px 6px rgba(0,0,0,.7)); background-size:contain; background-repeat:no-repeat; background-position:bottom;
+    background:var(--dragon) bottom/contain no-repeat; filter:drop-shadow(0 4px 6px rgba(0,0,0,.7));
   }
-  [data-theme="medieval"] body:not(.ingame) main::before {
-    left:20px;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 200'%3E%3Cdefs%3E%3ClinearGradient id='d' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%239a1f1f'/%3E%3Cstop offset='1' stop-color='%233b0a0a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg stroke='%23d9b24a' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round' fill='url(%23d)'%3E%3Cpath d='M120 98L40 30Q64 52 78 50L84 2Q98 36 112 40L142 0Q138 40 150 56L172 30Q166 70 152 82Z'/%3E%3Cpath d='M20 170C40 176 60 162 70 142C80 120 100 96 122 94C142 92 150 76 158 56C164 40 172 28 188 24L198 10L202 28L226 30L252 40L256 48L240 54L214 56C204 72 190 88 178 104C174 124 168 146 162 160L170 186L150 186L142 164C128 168 112 168 102 162L100 188L80 188L84 162C64 166 44 160 30 178L20 170Z'/%3E%3C/g%3E%3Cg fill='%23d9b24a' stroke='none'%3E%3Cpath d='M150 62l10-6-2 12zM136 82l10-4-4 11zM118 94l9-1-6 9zM98 108l8 1-7 7z'/%3E%3Cpath d='M14 168l-8 4 8 4z'/%3E%3C/g%3E%3Cpath d='M198 12L190 2L204 8Z' fill='%23d9b24a'/%3E%3Ccircle cx='221' cy='36' r='3' fill='%23ffd24a' stroke='none'/%3E%3C/svg%3E");
-  }
-  [data-theme="medieval"] body:not(.ingame) main::after {
-    right:20px;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 200'%3E%3Cg transform='translate(260 0) scale(-1 1)'%3E%3Cdefs%3E%3ClinearGradient id='d' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%239a1f1f'/%3E%3Cstop offset='1' stop-color='%233b0a0a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg stroke='%23d9b24a' stroke-width='2.5' stroke-linejoin='round' stroke-linecap='round' fill='url(%23d)'%3E%3Cpath d='M120 98L40 30Q64 52 78 50L84 2Q98 36 112 40L142 0Q138 40 150 56L172 30Q166 70 152 82Z'/%3E%3Cpath d='M20 170C40 176 60 162 70 142C80 120 100 96 122 94C142 92 150 76 158 56C164 40 172 28 188 24L198 10L202 28L226 30L252 40L256 48L240 54L214 56C204 72 190 88 178 104C174 124 168 146 162 160L170 186L150 186L142 164C128 168 112 168 102 162L100 188L80 188L84 162C64 166 44 160 30 178L20 170Z'/%3E%3C/g%3E%3Cg fill='%23d9b24a' stroke='none'%3E%3Cpath d='M150 62l10-6-2 12zM136 82l10-4-4 11zM118 94l9-1-6 9zM98 108l8 1-7 7z'/%3E%3Cpath d='M14 168l-8 4 8 4z'/%3E%3C/g%3E%3Cpath d='M198 12L190 2L204 8Z' fill='%23d9b24a'/%3E%3Ccircle cx='221' cy='36' r='3' fill='%23ffd24a' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
-  }
+  [data-theme="medieval"] body:not(.ingame) main::before { left:20px; }
+  [data-theme="medieval"] body:not(.ingame) main::after { right:20px; transform:scaleX(-1); }
 }
 @media (max-width:767px) {
   [data-theme="medieval"] h1 { font-size:34px; }

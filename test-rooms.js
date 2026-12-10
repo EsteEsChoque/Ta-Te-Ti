@@ -2,7 +2,7 @@
 const WebSocket = require('ws');
 const assert = require('assert');
 const { spawn } = require('child_process');
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: 3470, TATETI_BLOCK_TICK_MS: 40 } });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: 3470 } });
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms));
 const mk = () => new Promise(r => { const w = new WebSocket('ws://localhost:3470'); w.msgs = []; w.on('message', d => w.msgs.push(JSON.parse(d))); w.on('open', () => r(w)); });
 const last = (w, type) => [...w.msgs].reverse().find(m => !type || m.type === type);
@@ -43,9 +43,9 @@ setTimeout(async () => {
   assert.strictEqual(last(host, 'state').game.winner, 'X');
   tx(guest, { type: 'reconfig', mode: 'mine', size: 5 }); await wait();
   assert.strictEqual(last(guest, 'error').error, 'HOST_ONLY');
-  tx(host, { type: 'reconfig', mode: 'super', size: 3 }); await wait();
+  tx(host, { type: 'reconfig', mode: 'classic', size: 'super' }); await wait();
   let st = last(guest, 'state');
-  assert.strictEqual(st.game.mode, 'super'); assert.strictEqual(st.notice, 'HOST_CHANGED');
+  assert.strictEqual(st.game.isSuper, true); assert.strictEqual(st.game.size, 'super'); assert.strictEqual(st.notice, 'HOST_CHANGED');
   assert.strictEqual(last(host, 'state').game.winner, null);
   // la revancha conserva la nueva configuración
   tx(host, { type: 'move', board: 4, index: 0 }); await wait();
@@ -56,7 +56,7 @@ setTimeout(async () => {
   st = last(guest, 'state');
   assert.strictEqual(st.notice, 'RIVAL_LEFT');
   assert.strictEqual(st.isHost, true); assert.strictEqual(st.opponentConnected, false);
-  assert.strictEqual(st.game.mode, 'super'); assert.strictEqual(st.game.subs[4][0], null);
+  assert.strictEqual(st.game.isSuper, true); assert.strictEqual(st.game.subs[4][0], null);
   tx(late, { type: 'list' }); await wait();
   assert.deepStrictEqual(last(late, 'rooms').rooms.map(r => r.code), [code]);
   tx(late, { type: 'join', code }); await wait();
@@ -93,30 +93,18 @@ setTimeout(async () => {
   const lr = last(viewer, 'rooms').rooms.find(x => x.code === tcode);
   assert.deepStrictEqual([lr.mode, lr.size, lr.time], ['limit', 4, 3]);
 
-  // --- Modo bloques: el servidor mueve el reloj y los bloques aparecen y desaparecen solos ---
+  // --- Modo bloques (por turnos): cada 3 jugadas salen bloques que no se pueden pisar ---
   const bh = await mk(), bg = await mk();
   tx(bh, { type: 'create', mode: 'blocks', size: 4 }); await wait();
-  await wait(500);
-  assert.deepStrictEqual(last(bh, 'state').game.blocks, [], 'sin rival el reloj no corre');
   tx(bg, { type: 'join', code: last(bh, 'state').code }); await wait();
-  let seen = 0, gone = false;
-  for (let i = 0; i < 60 && !(seen && gone); i++) {
-    await wait(40);
-    const n = last(bh, 'state').game.blocks.length;
-    if (n) seen = Math.max(seen, n); else if (seen) gone = true;
-  }
-  assert.strictEqual(seen, 2, '4x4 -> 2 bloques por tanda');
-  assert.ok(gone, 'los bloques desaparecen solos');
-  const bs = last(bh, 'state');
-  assert.strictEqual(bs.tick, true);                                                  // los ticks no borran avisos del cliente
-  // jugar encima de un bloque recién aparecido da error y no gasta el turno
-  let st2 = null;
-  for (let i = 0; i < 200 && !st2; i++) { await wait(15); const s = last(bh, 'state'); if (s.game.blocks.some((x) => x.ttl >= 4)) st2 = s; }
-  assert.ok(st2, 'aparece otra tanda');
-  const turnW = st2.game.turn === 'X' ? bh : bg;
-  tx(turnW, { type: 'move', index: st2.game.blocks[0].index }); await wait(10);
+  assert.deepStrictEqual(last(bh, 'state').game.blocks, []);
+  for (const [w, i] of [[bh, 0], [bg, 1], [bh, 2]]) { tx(w, { type: 'move', index: i }); await wait(); }
+  const bs = last(bh, 'state').game;
+  assert.strictEqual(bs.blocks.length, 2, '4x4 -> 2 bloques por tanda');
+  const turnW = bs.turn === 'X' ? bh : bg;
+  tx(turnW, { type: 'move', index: bs.blocks[0].index }); await wait();
   assert.strictEqual(last(turnW, 'error').error, 'CELL_BLOCKED');
-  assert.strictEqual(last(bh, 'state').game.turn, st2.game.turn);
+  assert.strictEqual(last(bh, 'state').game.turn, bs.turn, 'el turno no se gasta');
 
   console.log('SALAS OK');
   srv.kill(); process.exit(0);

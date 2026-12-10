@@ -110,6 +110,8 @@
     stance(s);
   }
 
+  const resetBoth = () => both.forEach((s) => { clearEnd(s); setExpr(s, 'idle'); });
+
   function sync(state, ctx = {}) {
     const g = state.game;
     const viewer = (ctx.local && !ctx.aiMode) ? 'X' : (state.you || 'X');
@@ -128,7 +130,7 @@
       const reset = moveKey === null;
       if (reset) {
         token++;
-        both.forEach((s) => { clearEnd(s); setExpr(s, 'idle'); });
+        resetBoth();
       } else {
         if (prev.turn && !prev.over && hasNewMove) strike(prev.turn === viewer ? S.self : S.rival);
         if (!reduced) both.forEach(stance);
@@ -137,7 +139,7 @@
 
     if (prev && prev.over && !over) {
       token++;
-      both.forEach((s) => { clearEnd(s); setExpr(s, 'idle'); });
+      resetBoth();
     }
 
     if (over && !(S.self.ended || S.rival.ended)) {
@@ -163,7 +165,7 @@
   }
 
   function refreshText() { both.forEach(syncBubble); }
-  function reset() { token++; prev = null; both.forEach((s) => { clearEnd(s); setExpr(s, 'idle'); }); }
+  function reset() { token++; prev = null; resetBoth(); }
 
   both.forEach((s) => { setExpr(s, 'idle'); stance(s); });
   window.Stage = { sync, reset, refreshText };

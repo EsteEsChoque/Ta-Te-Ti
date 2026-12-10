@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-const { newGame, play, playTimeout, viewFor, tickBlocks, BLOCK_TICK_MS } = require('./public/game');
+const { newGame, play, playTimeout, viewFor } = require('./public/game');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -62,7 +62,7 @@ function armTimer(room) {
 }
 
 // notices: { X: 'texto', O: 'texto' } avisos puntuales para cada jugador
-function broadcast(room, notices = {}, extra = {}) {
+function broadcast(room, notices = {}) {
   for (const sym of ['X', 'O']) {
     send(room.players[sym], {
       type: 'state',
@@ -74,23 +74,12 @@ function broadcast(room, notices = {}, extra = {}) {
       public: room.public,
       timer: room.timerEnds ? { limit: room.game.timeLimit, remainingMs: Math.max(0, room.timerEnds - Date.now()) } : null,
       notice: notices[sym] || null,
-      ...extra,
     });
   }
 }
 
-// ---- Modo bloques: el servidor lleva el reloj de las salas (cada BLOCK_TICK_MS) ----
-// (TATETI_BLOCK_TICK_MS solo sirve para acelerar las pruebas automáticas)
-const TICK_MS = Number(process.env.TATETI_BLOCK_TICK_MS) || BLOCK_TICK_MS;
-setInterval(() => {
-  for (const room of rooms.values()) {
-    const g = room.game;
-    if (g.mode !== 'blocks' || g.winner || g.draw || !room.players.X || !room.players.O) continue;
-    if (!tickBlocks(g)) continue;
-    if (!room.timer && g.timeLimit) armTimer(room);   // por si el turno estaba trabado sin casillas libres
-    broadcast(room, {}, { tick: true });              // tick: el cliente no borra avisos puntuales
-  }
-}, TICK_MS);
+// Config de partida a partir del mensaje del cliente (size puede ser 3, 4, 5 o 'super')
+const cfgFrom = (m) => ({ mode: m.mode, size: m.size === 'super' ? 'super' : Number(m.size), time: Number(m.time) });
 
 function openRooms() {
   return [...rooms.values()]
@@ -127,7 +116,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'create' && !ws.room) {
       const code = makeCode();
-      const game = newGame({ mode: msg.mode, size: Number(msg.size), time: Number(msg.time) });
+      const game = newGame(cfgFrom(msg));
       const config = { mode: game.mode, size: game.size, time: game.timeLimit };
       const room = { code, config, public: msg.public !== false, hostSym: 'X',
                      players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null };
@@ -174,7 +163,7 @@ wss.on('connection', (ws) => {
       if (room.hostSym !== ws.symbol) return send(ws, { type: 'error', error: 'HOST_ONLY' });
       const over = room.game.winner || room.game.draw;
       if (!over && room.players.X && room.players.O) return send(ws, { type: 'error', error: 'WAIT_GAME_END' });
-      const game = newGame({ mode: msg.mode, size: Number(msg.size), time: Number(msg.time) });
+      const game = newGame(cfgFrom(msg));
       room.config = { mode: game.mode, size: game.size, time: game.timeLimit };
       room.game = game;
       room.rematch.clear();

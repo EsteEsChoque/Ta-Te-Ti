@@ -6,6 +6,7 @@
 //   limit      : máximo (size + 1) piezas por jugador; al poner una más, desaparece la más vieja.
 //   mine       : una vez por partida podés esconder una mina junto a tu jugada (en super tateti se recupera cada 5 turnos).
 //   blocks     : aparecen bloques temporales por turnos que tapan casillas y luego desaparecen.
+//   fire       : cada 5 turnos propios podés prender fuego una ficha rival (junto a tu jugada): a los 2 turnos se quema y desaparece.
 //   earthquake : patear la mesa — a partir de la 2.ª jugada (y cada 3 jugadas), se habilita desplazar todo el tablero;
 //                si lo desplazás en tu turno, entra en enfriamiento por 3 turnos tuyos. Lo que sale desaparece.
 //
@@ -17,7 +18,7 @@
 (function () {
 'use strict';
 
-const MODES = ['classic', 'gravity', 'limit', 'mine', 'blocks', 'earthquake'];
+const MODES = ['classic', 'gravity', 'limit', 'mine', 'blocks', 'earthquake', 'fire'];
 const SIZES = [3, 4, 5];
 const TIMES = [0, 1, 2, 3, 4, 5];
 const AI_DIFFS = ['easy', 'normal', 'impossible'];
@@ -29,6 +30,8 @@ const EARTHQUAKE_FIRST_MOVE = 2;
 const SHIFT_COOLDOWN_TURNS = 3;
 const EARTHQUAKE_DIRS = ['up', 'down', 'left', 'right'];
 const SUPER_MINE_COOLDOWN_TURNS = 5;
+const FIRE_BURN_TURNS = 2;       // jugadas (de cualquiera) hasta que la ficha se quema
+const FIRE_EVERY_TURNS = 5;      // el fuego se puede usar en el 5.º turno propio después del último
 const DIR_DELTA = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
 
 const winLenFor = (size) => (size === 5 ? 4 : size);
@@ -136,6 +139,7 @@ function newGame(config = {}) {
     g.shiftReady = { X: false, O: false };
     g._shiftedThisTurn = false;
   }
+  if (mode === 'fire') { g.burning = []; g.fireCd = { X: 0, O: 0 }; }
   if (mode === 'mine') {
     g.mines = { X: null, O: null };
     g.minesLeft = { X: true, O: true };
@@ -213,6 +217,29 @@ function stepBlocks(game, rng = Math.random) {
   return changed;
 }
 
+// ---------- Fuego ----------
+const isBurning = (g, pos) => !!g.burning && g.burning.some((f) => samePos(f, asObj(pos)));
+
+// Tras cada jugada: las fichas en llamas pierden un turno (y se queman al llegar a 0),
+// se prende la nueva ficha (si hubo) y se actualiza la recarga de quien jugó.
+function stepFire(game, symbol, ignitePos) {
+  let burned = false;
+  game.burning = game.burning.filter((f) => {
+    if (--f.turnsLeft > 0) return true;
+    setCell(game, game.isSuper ? f : f.index, null);
+    burned = true;
+    return false;
+  });
+  if (ignitePos !== null) {
+    game.burning.push({ ...asObj(ignitePos), turnsLeft: FIRE_BURN_TURNS });
+    game.fireCd[symbol] = FIRE_EVERY_TURNS - 1;
+    game.lastEvent = { type: 'ignite', ...asObj(ignitePos), victim: other(symbol) };
+  } else {
+    if (game.fireCd[symbol] > 0) game.fireCd[symbol]--;
+    if (burned) game.lastEvent = { type: 'burned' };
+  }
+}
+
 // ---------- Patear la mesa (earthquake) ----------
 function ensureShiftState(game) {
   if (!game.shiftCooldown) game.shiftCooldown = { X: 0, O: 0 };
@@ -231,6 +258,14 @@ function shiftEntities(game, dir) {
       .map((blk) => {
         const dest = shiftPos(game, game.isSuper ? blk : blk.index, dir);
         return dest === null ? null : { ...blk, ...asObj(dest) };
+      })
+      .filter(Boolean);
+  }
+  if (game.burning) {
+    game.burning = game.burning
+      .map((f) => {
+        const dest = shiftPos(game, game.isSuper ? f : f.index, dir);
+        return dest !== null && getCell(game, dest) ? { ...f, ...asObj(dest) } : null;
       })
       .filter(Boolean);
   }
@@ -358,6 +393,16 @@ function playMove(game, symbol, a) {
     minePos = sup ? { board: m.board, index: m.index } : m;
   }
 
+  // Fuego opcional junto a la jugada: apunta a una ficha rival que todavía no se esté quemando.
+  let ignitePos = null;
+  if (game.mode === 'fire' && a.ignite != null) {
+    if (game.fireCd[symbol] > 0) return err('FIRE_COOLDOWN');
+    const t = a.ignite;
+    const valid = sup ? isObj(t) && isIdx(t.board, 9) && isIdx(t.index, 9) : isIdx(t, n * n);
+    if (!valid || getCell(game, t) !== opp || isBurning(game, t)) return err('FIRE_INVALID');
+    ignitePos = sup ? { board: t.board, index: t.index } : t;
+  }
+
   const keepEarthquakeEvent = game.mode === 'earthquake' && game._shiftedThisTurn && game.lastEvent && game.lastEvent.type === 'earthquake';
   if (!keepEarthquakeEvent) game.lastEvent = null;
   game.lastMove = pos;
@@ -396,6 +441,7 @@ function playMove(game, symbol, a) {
     if (game.order[symbol].length > game.limit) setCell(game, game.order[symbol].shift(), null);
   }
   if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol);
+  if (game.mode === 'fire') stepFire(game, symbol, ignitePos);
 
   if (sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) return OK;
   game.turn = opp;
@@ -430,6 +476,8 @@ function cloneState(g) {
   if (g.line) c.line = g.line.slice();
   if (g.order) c.order = { X: g.order.X.map(clonePos), O: g.order.O.map(clonePos) };
   if (g.blocks) c.blocks = g.blocks.map((b) => ({ ...b }));
+  if (g.burning) c.burning = g.burning.map((b) => ({ ...b }));
+  if (g.fireCd) c.fireCd = { ...g.fireCd };
   if (g.mines) c.mines = { X: clonePos(g.mines.X), O: clonePos(g.mines.O) };
   if (g.minesLeft) c.minesLeft = { ...g.minesLeft };
   if (g.mineCooldown) c.mineCooldown = { ...g.mineCooldown };
@@ -513,7 +561,20 @@ function simulate(game, sym, m, forceTurn) {
   return play(s, sym, m).ok ? s : null;
 }
 
+// En modo fuego la máquina, si puede, prende una ficha rival al azar (la mitad de las veces).
+function withFire(game, symbol, move) {
+  if (!move || game.mode !== 'fire' || !game.fireCd || game.fireCd[symbol] > 0 || Math.random() < 0.5) return move;
+  const targets = range(game.isSuper ? 81 : game.board.length)
+    .map((k) => (game.isSuper ? { board: Math.floor(k / 9), index: k % 9 } : k))
+    .filter((p) => getCell(game, p) === other(symbol) && !isBurning(game, p));
+  return targets.length ? { ...move, ignite: pickRandom(targets) } : move;
+}
+
 function chooseAiMove(game, symbol, difficulty = 'impossible') {
+  return withFire(game, symbol, chooseBaseMove(game, symbol, difficulty));
+}
+
+function chooseBaseMove(game, symbol, difficulty) {
   const diff = AI_DIFFS.includes(difficulty) ? difficulty : 'impossible';
   const moves = legalMoves(game);
   if (!moves.length) return null;
@@ -554,6 +615,7 @@ const api = {
   MODES, SIZES, TIMES, winLenFor, chooseAiMove, AI_DIFFS,
   BLOCK_SPAWN_TURNS, BLOCK_LIFE_TURNS, EARTHQUAKE_EVERY, EARTHQUAKE_FIRST_MOVE,
   SHIFT_COOLDOWN_TURNS, EARTHQUAKE_DIRS, SUPER_MINE_COOLDOWN_TURNS,
+  FIRE_BURN_TURNS, FIRE_EVERY_TURNS,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.Game = api;

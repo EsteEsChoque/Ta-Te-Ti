@@ -27,20 +27,19 @@ const modeDesc = (key, size) => t('mode.' + key + '.d', { n: (typeof size === 'n
 const errText = code => { const s = t('err.' + code); return s === 'err.' + code ? code : s; };
 
 const BOARD_CHOICES = [3, 4, 5, 'super'];
-const GRID_MODE_KEYS = ((window.Game && Game.MODES) || ['classic', 'gravity', 'limit', 'mine', 'blocks', 'earthquake'])
+const GRID_MODE_KEYS = ((window.Game && Game.MODES) || ['classic', 'gravity', 'limit', 'mine', 'blocks', 'earthquake', 'fire'])
   .filter(m => m !== 'super');
 
 // ---------- Helpers compartidos de UI y estado ----------
 let ws = null, you = null, last = null, inRoom = false;
 let local = false, lg = null, localCfg = null;
 let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null;
-let placingMine = false, pendingMine = null;
+let placing = false, pending = null;   // acción extra (mina, bloque o fuego): eligiendo casilla / casilla ya elegida
 let listTimer = null, roomsCache = null;
 let builtKey = null;
 const cells = [];
 
-function clearMine() { placingMine = false; pendingMine = null; }
-function clearTurnChoices() { clearMine(); }
+function clearAction() { placing = false; pending = null; }
 function rerender() {
   if (local) renderLocal();
   else if (last) render(last);
@@ -235,7 +234,7 @@ function localTimeout() {
   deadline = null;
   if (!lg || lg.winner || lg.draw || (aiMode && lg.turn === aiSide)) return;
   Game.playTimeout(lg);
-  clearTurnChoices();
+  clearAction();
   afterLocalMove();
 }
 
@@ -250,7 +249,7 @@ function scheduleAiMove() {
     if (!isAiTurn() || typeof Game.chooseAiMove !== 'function') return;
     const move = Game.chooseAiMove(lg, aiSide, aiDiff);
     if (move && Game.play(lg, aiSide, move).ok) {
-      clearTurnChoices();
+      clearAction();
       afterLocalMove();
     }
   }, aiDiff === 'impossible' ? 180 : 280);
@@ -259,7 +258,7 @@ function scheduleAiMove() {
 function initLocalGame(config) {
   lg = Game.newGame(config);
   localCfg = { mode: lg.mode, size: lg.size, boardType: lg.isSuper ? 'super' : 'grid', time: lg.timeLimit };
-  clearTurnChoices();
+  clearAction();
   builtKey = null;
   afterLocalMove();
 }
@@ -270,7 +269,6 @@ function act(msg) {
     if (isAiTurn()) return;
     const r = Game.play(lg, lg.turn, msg);
     if (!r.ok) return showError(errText(r.error));
-    clearTurnChoices();
     afterLocalMove();
   } else if (msg.type === 'rematch') {
     clearAiTimer();
@@ -308,7 +306,7 @@ function tryLeave() {
 function leaveGame() {
   closeSocket();
   local = false; aiMode = false; lg = null; last = null; builtKey = null;
-  clearTurnChoices(); setDeadline(null, 0);
+  clearAction(); setDeadline(null, 0);
   if (window.Stage) Stage.reset();
   show('home');
 }
@@ -370,10 +368,14 @@ function hoverCol(col, on, sub) {
 function onCell(i, sub) {
   if (isAiTurn()) return;
   const pos = sub !== undefined ? { board: sub, index: i } : i;
-  if (placingMine) { pendingMine = pos; placingMine = false; return rerender(); }
+  if (placing) { pending = pos; placing = false; return rerender(); }
   const msg = { type: 'move', index: i };
   if (sub !== undefined) msg.board = sub;
-  if (pendingMine !== null) { msg.mine = pendingMine; pendingMine = null; }
+  if (pending !== null) {
+    const mode = last.game.mode;
+    msg[mode === 'fire' ? 'ignite' : mode === 'blocks' ? 'block' : 'mine'] = pending;
+  }
+  pending = null;
   act(msg);
 }
 
@@ -411,17 +413,16 @@ function eventText(game) {
     if (ev.type === 'earthquake') {
       const dirTxt = t('dir.' + ev.dir);
       evs.push(ev.by ? t('event.earthquakeBy', { p: ev.by, dir: dirTxt }) : t('event.earthquake', { dir: dirTxt }));
-    } else if (aiMode) {
-      evs.push(t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
-    } else {
-      evs.push(local ? t('event.boomLocal', { p: ev.victim }) : t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
-    }
+    } else if (ev.type === 'burned') evs.push(t('event.burned'));
+    else if (ev.type === 'ignite') evs.push(local && !aiMode ? t('event.igniteLocal', { p: ev.victim }) : t(ev.victim === you ? 'event.igniteRival' : 'event.igniteMe'));
+    else if (aiMode) evs.push(t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
+    else evs.push(local ? t('event.boomLocal', { p: ev.victim }) : t(ev.victim === you ? 'event.boomMe' : 'event.boomRival'));
   }
   if (game.timedOut) evs.push(local ? t('event.timeoutLocal', { p: game.timedOut }) : t(game.timedOut === you ? 'event.timeoutMe' : 'event.timeoutRival'));
   return evs.join(' ');
 }
 
-function paintCell(c, { val, isMine, isPending, isBoom, isWin, isLast, isOld, blk, free, canAct }) {
+function paintCell(c, { val, isMine, isPending, isBoom, isWin, isLast, isOld, blk, fire, free, canAct }) {
   let txt = val || '';
   let cls = 'cell' + (val ? ' ' + val : '');
   if (!val) {
@@ -430,6 +431,8 @@ function paintCell(c, { val, isMine, isPending, isBoom, isWin, isLast, isOld, bl
     if (isBoom) { txt = '💥'; cls += ' boom'; }
     if (blk) { txt = '🧱'; cls += ' blocked' + (blk.turnsLeft <= 1 ? ' fading' : ''); }
   }
+  if (isPending && val) cls += ' target';
+  if (fire) cls += ' burning b' + fire.turnsLeft;
   if (isWin) cls += ' win';
   if (isLast && val) cls += ' last';
   if (isOld) cls += ' old';
@@ -496,8 +499,18 @@ function render(state) {
   $('game').dataset.board = sup ? 'super' : 'grid';
   build(game);
 
-  const canMine = game.mode === 'mine' && game.minesLeft && game.minesLeft[you] && myTurn;
-  if (!canMine) clearMine();
+  const fireMode = game.mode === 'fire';
+  const blockMode = game.mode === 'blocks';
+  const fireCd = fireMode ? ((game.fireCd && game.fireCd[you]) || 0) : 0;
+  const blockCd = blockMode ? ((game.blockCooldown && game.blockCooldown[you]) || 0) : 0;
+  const blockReady = blockMode && !!(game.blockReady && game.blockReady[you]) && blockCd === 0;
+  const canExtra = myTurn && (
+    game.mode === 'mine' ? !!(game.minesLeft && game.minesLeft[you])
+    : fireMode ? igniteTargets(game, you).size > 0
+    : blockMode ? true
+    : false
+  );
+  if (!canExtra || fireCd > 0 || (blockMode && !blockReady)) clearAction();
 
   $('modeName').textContent = sup ? `${modeName('super')} · ${modeName(game.mode)}` : modeName(game.mode);
   $('modeMeta').textContent = metaText(game);
@@ -512,13 +525,19 @@ function render(state) {
   renderBoard(game, myTurn);
   renderShiftBar(game, myTurn);
 
-  $('minebar').classList.toggle('off', !canMine);
-  if (canMine) {
-    const labelPos = pendingMine !== null
-      ? (typeof pendingMine === 'object' ? `${pendingMine.board + 1}-${pendingMine.index + 1}` : pendingMine + 1)
-      : null;
-    $('mineBtn').textContent = labelPos !== null ? t('mine.ready', { n: labelPos }) : placingMine ? t('mine.choose') : t('mine.add');
-    $('mineBtn').className = (placingMine || pendingMine !== null) ? 'primary' : '';
+  if ($('minebar')) {
+    $('minebar').classList.toggle('off', !canExtra);
+    if (canExtra && $('mineBtn')) {
+      const k = fireMode ? 'fire' : blockMode ? 'block' : 'mine';
+      const cd = fireMode ? fireCd : blockMode ? blockCd : 0;
+      const labelPos = pending !== null
+        ? (typeof pending === 'object' ? `${pending.board + 1}-${pending.index + 1}` : pending + 1)
+        : null;
+      $('mineBtn').textContent = cd > 0 ? t(k + '.cooldown', { n: cd })
+        : labelPos !== null ? t(k + '.ready', { n: labelPos }) : placing ? t(k + '.choose') : t(k + '.add');
+      $('mineBtn').className = (placing || pending !== null) ? 'primary' : '';
+      $('mineBtn').disabled = cd > 0;
+    }
   }
 
   $('rematch').classList.toggle('hidden', !over);
@@ -530,10 +549,22 @@ function render(state) {
   if (window.Stage) Stage.sync(state, { local, aiMode });
 }
 
+// Claves ("i" o "tablero:i") de las fichas del rival que se pueden prender fuego (las que no están ya en llamas).
+function igniteTargets(game, who) {
+  const sup = isSuperGame(game);
+  const key = (b, i) => (sup ? `${b}:${i}` : `${i}`);
+  const burning = new Set((game.burning || []).map(f => key(f.board, f.index)));
+  const out = new Set();
+  const scan = (vals, b) => vals.forEach((v, i) => { if (v && v !== who && !burning.has(key(b, i))) out.add(key(b, i)); });
+  if (sup) game.subs.forEach(scan); else scan(game.board, 0);
+  return out;
+}
+
 // Pinta todas las casillas, sea grilla o super tateti. Las posiciones se comparan por clave: "i" o "tablero:i".
 function renderBoard(game, myTurn) {
   const sup = isSuperGame(game), n = gridSizeOf(game), ev = game.lastEvent;
   const over = !!(game.winner || game.draw), isMineMode = game.mode === 'mine';
+  const hasExtra = isMineMode || game.mode === 'fire' || game.mode === 'blocks';
   const key = (b, i) => (sup ? `${b}:${i}` : `${i}`);
   const keyOf = p => (p == null ? null : typeof p === 'object' ? key(p.board, p.index) : key(0, p));
 
@@ -543,7 +574,9 @@ function renderBoard(game, myTurn) {
   }
   const blockOf = new Map((game.blocks || []).map(b => [key(b.board, b.index), b]));
   const mineKey = isMineMode ? keyOf(game.myMine) : null;
-  const pendKey = isMineMode ? keyOf(pendingMine) : null;
+  const pendKey = hasExtra ? keyOf(pending) : null;
+  const fireOf = new Map((game.burning || []).map(f => [key(f.board, f.index), f]));
+  const targets = placing && game.mode === 'fire' ? igniteTargets(game, you) : null;   // casillas que se pueden prender
   const lastKey = keyOf(game.lastMove);
   const boomKey = ev && ev.type === 'explosion' ? key(ev.board, ev.index) : null;
 
@@ -558,10 +591,10 @@ function renderBoard(game, myTurn) {
     const vals = sup ? game.subs[b] : game.board;
     (sup ? cells[b] : cells).forEach((c, i) => {
       const k = key(b, i), val = vals[i], blk = blockOf.get(k);
-      let free = playable && (game.mode === 'gravity' ? !vals[i % n] : (!val && !blk));
-      if (!placingMine && pendKey === k) free = false;
+      let free = targets ? targets.has(k) : playable && (game.mode === 'gravity' ? !vals[i % n] : (!val && !blk));
+      if (!placing && pendKey === k) free = false;
       paintCell(c, {
-        val, blk, free, canAct: myTurn,
+        val, blk, free, canAct: myTurn, fire: fireOf.get(k),
         isMine: mineKey === k, isPending: pendKey === k, isBoom: boomKey === k, isLast: lastKey === k,
         isWin: !sup && !!(game.line && game.line.includes(i)), isOld: oldest.has(k),
       });
@@ -675,11 +708,13 @@ $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin()
 $('rematch').onclick = () => { act({ type: 'rematch' }); if (!local) $('status').textContent = t('status.waitRematch'); };
 $('leave').onclick = tryLeave;
 $('reconfig').onclick = () => openSetup('reconfig');
-$('mineBtn').onclick = () => {
-  if (pendingMine !== null) clearMine();
-  else placingMine = !placingMine;
-  rerender();
-};
+if ($('mineBtn')) {
+  $('mineBtn').onclick = () => {
+    if (pending !== null) clearAction();
+    else placing = !placing;
+    rerender();
+  };
+}
 
 if ($('shiftbar')) {
   $('shiftbar').querySelectorAll('[data-dir]').forEach(btn => {

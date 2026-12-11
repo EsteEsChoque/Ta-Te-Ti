@@ -113,10 +113,12 @@ function renderSetup() {
   fillButtons(
     modesEl,
     GRID_MODE_KEYS,
-    k => `${modeName(k)}<small>${modeDesc(k, displaySize)}</small>`,
+    k => modeName(k),
     k => pick.mode === k,
     k => { pick.mode = k; savePick(); renderSetup(); }
   );
+
+  $('modeDesc').textContent = modeDesc(pick.mode, displaySize);
 
   fillButtons(
     $('times'),

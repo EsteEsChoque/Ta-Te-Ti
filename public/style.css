@@ -161,7 +161,7 @@ input[type=text], #joinCode { font:inherit; text-transform:uppercase; text-align
 #notice:empty { display:block; }
 #status { margin:0 0 6px; min-height:3.6em; font-size:17px; line-height:1.3; display:flex; align-items:center; justify-content:center; }
 #score { margin:0 0 6px; min-height:22px; font-size:14px; color:var(--mute); }
-#game:not([data-mode="super"]) #score { display:none; }
+#game:not([data-board="super"]) #score { display:none; }
 #event { min-height:2.9em; margin:0 0 6px; font-size:14px; line-height:1.4; color:var(--event); }
 #hostHint { margin:6px 0 0; min-height:2.8em; font-size:12.5px; color:var(--mute); }
 
@@ -418,10 +418,85 @@ body.ingame #bg { opacity:0; }
 .ad-left { left:8px; } .ad-right { right:8px; }
 .ad-bottom { left:50%; bottom:6px; transform:translateX(-50%); width:min(468px, calc(100vw - 24px)); height:54px; padding:12px 8px 4px; }
 .ad-bottom .ad-body > a, .ad-bottom .ad-body > .ad-box { flex-direction:row; gap:8px; }
-body.has-ads { padding-bottom:78px; }
 /* Inicio y menús: main mide 420px, caben laterales desde ~700px. En partida el panel es más ancho (hasta 1300px). */
-@media (min-width:700px) { body.has-ads:not(.ingame) .ad-left, body.has-ads:not(.ingame) .ad-right { display:flex; } body.has-ads:not(.ingame) .ad-bottom { display:none; } body.has-ads:not(.ingame) { padding-bottom:16px; } }
-@media (min-width:1600px) { body.has-ads.ingame .ad-left, body.has-ads.ingame .ad-right { display:flex; } body.has-ads.ingame .ad-bottom { display:none; } body.has-ads.ingame { padding-bottom:16px; } }
+@media (min-width:700px) { body.has-ads:not(.ingame) .ad-left, body.has-ads:not(.ingame) .ad-right { display:flex; } body.has-ads:not(.ingame) .ad-bottom { display:none; } }
+@media (min-width:1600px) { body.has-ads.ingame .ad-left, body.has-ads.ingame .ad-right { display:flex; } body.has-ads.ingame .ad-bottom { display:none; } }
 @media (prefers-reduced-motion:reduce) { #ads, .ad { transition:none; } }
-/* En partida la franja inferior solo aparece si sobra altura, para no tapar el tablero. */
-@media (max-height:899px) { body.has-ads.ingame .ad-bottom { display:none; } body.has-ads.ingame { padding-bottom:16px; } }
+
+/* ---------- Todo entra en la pantalla: sin scroll ---------- */
+html { height:100%; }
+body { min-height:100dvh; }
+.label { margin:10px 0 6px; }
+.modes { grid-template-columns:1fr 1fr; gap:6px; }
+.modes button { text-align:center; padding:9px 6px; }
+#modeDesc { min-height:3.9em; margin:6px 0 0; }
+.hint[data-i18n="setup.timeHint"] { display:none; }
+#error:empty { display:none; }
+
+body.ingame { height:100dvh; min-height:0; overflow:hidden; padding:8px; }
+body.ingame h1, body.ingame #version { display:none; }
+body.ingame #error { position:fixed; left:12px; right:12px; bottom:8px; margin:0; min-height:0; z-index:6; pointer-events:none; }
+body.ingame main { max-height:100%; }
+body.ingame #game { width:100%; max-height:calc(100dvh - 16px); padding:10px 12px; overflow:hidden; }
+body.ingame .arena { gap:4px 10px; }
+body.ingame .cast { --cast-w:54px; }
+body.ingame .cast-name { font-size:10px; }
+#modeBadge { min-height:0; padding:7px 12px; margin-bottom:6px; }
+#code { min-height:0; margin-bottom:3px; }
+#notice { min-height:0; margin:0 0 3px; } #notice:empty { display:none; }
+#status { min-height:0; font-size:16px; margin:0 0 3px; }
+#event { min-height:2.5em; margin:0 0 3px; font-size:12.5px; line-height:1.25; }
+#timer { min-height:0; margin:0 0 4px; }
+#minebar { min-height:0; margin:0 0 6px; }
+#game #mineBtn { height:44px; }
+#shiftbar { min-height:0; margin:0 0 6px; }
+#game .actions { min-height:0; } #game .actions button { height:42px; }
+#info, #hostHint { display:none; }
+.boardwrap { margin:0 auto 6px; }
+@media (max-width:767px) {
+  body.ingame .cast { --cast-w:40px; }
+  .game-layout { gap:3px; }
+  #modeMeta { min-height:0; font-size:12px; }
+  #game #status { min-height:0; margin:0; }
+  #game #event { min-height:2.5em; margin:0; font-size:12.5px; }
+  #game #notice { min-height:0; }
+  #game #code { margin:0; }
+  #modeBadge { flex-direction:row; gap:8px; align-items:baseline; padding:6px 10px; margin-bottom:5px; }
+  #modeBadge #modeName { font-size:16px; }
+  /* alto disponible para el tablero = pantalla menos el resto de la interfaz */
+  #game { --x:0px; --s:0px; --chrome:calc(284px + var(--x) + var(--s)); }
+  #game[data-mode="mine"], #game[data-mode="fire"], #game[data-mode="blocks"] { --x:54px; }
+  #game[data-mode="earthquake"] { --x:52px; }
+  #game[data-board="super"] { --s:72px; }
+  .boardwrap { width:min(100%, calc(100dvh - var(--chrome))); }
+  #game .actions { grid-auto-flow:column; }
+}
+@media (min-width:768px) {
+  body.ingame .cast { --cast-w:64px; }
+  .boardwrap { max-width:min(100%, calc(100dvh - 120px), 480px); }
+  #game .game-side .actions { min-height:0; }
+  .game-layout { gap:20px; }
+}
+@media (min-width:1100px) {
+  body.ingame .cast { --cast-w:200px; }
+  body.ingame .cast-name { font-size:12px; }
+  .boardwrap { max-width:min(100%, calc(100dvh - 90px), 480px); }
+}
+@media (min-width:768px) and (min-height:760px) { #info { display:block; min-height:0; } }
+/* Publicidad: la franja inferior solo si sobra altura; las laterales no ocupan lugar */
+@media (max-height:699px) { body.has-ads .ad-bottom { display:none !important; } }
+@media (min-height:900px) and (max-width:1599px) { body.has-ads.ingame { padding-bottom:70px; } body.has-ads.ingame .ad-bottom { display:flex; } }
+@media (max-height:899px) { body.has-ads.ingame .ad-bottom { display:none; } }
+@media (max-width:699px) and (min-height:700px) { body.has-ads:not(.ingame) { padding-bottom:70px; } }
+
+@media (max-height:820px) {
+  #setup, #joinScr { padding:12px; }
+  #setup .label { margin:8px 0 4px; }
+  #setup .seg button, #setup .modes button { padding:7px 6px; }
+  #setup .seg.time button { padding:7px 2px; }
+  #setup .row { margin:8px 0 0 !important; }
+  #setup button.big { padding:11px 16px; }
+  #modeDesc { min-height:2.8em; font-size:12px; margin-top:4px; }
+  body:not(.ingame) h1 { margin-bottom:8px; font-size:24px; }
+  body:not(.ingame) { padding:10px; }
+}

@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-const { newGame, play, playTimeout, viewFor } = require('./public/game');
+const { newGame, play, playTimeout, viewFor, shiftBoard } = require('./public/game');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -142,6 +142,14 @@ wss.on('connection', (ws) => {
     if (msg.type === 'move') {
       if (!room.players.X || !room.players.O) return send(ws, { type: 'error', error: 'WAIT_OPPONENT' });
       const r = play(room.game, ws.symbol, msg);
+      if (!r.ok) return send(ws, { type: 'error', error: r.error });
+      armTimer(room);
+      return broadcast(room);
+    }
+
+    if (msg.type === 'shift') {
+      if (!room.players.X || !room.players.O) return send(ws, { type: 'error', error: 'WAIT_OPPONENT' });
+      const r = shiftBoard(room.game, ws.symbol, msg.dir);
       if (!r.ok) return send(ws, { type: 'error', error: r.error });
       armTimer(room);
       return broadcast(room);

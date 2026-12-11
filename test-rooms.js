@@ -93,18 +93,22 @@ setTimeout(async () => {
   const lr = last(viewer, 'rooms').rooms.find(x => x.code === tcode);
   assert.deepStrictEqual([lr.mode, lr.size, lr.time], ['limit', 4, 3]);
 
-  // --- Modo bloques (por turnos): cada 3 jugadas salen bloques que no se pueden pisar ---
+  // --- Bloques colocados por el jugador y terremoto por el servidor ---
   const bh = await mk(), bg = await mk();
   tx(bh, { type: 'create', mode: 'blocks', size: 4 }); await wait();
   tx(bg, { type: 'join', code: last(bh, 'state').code }); await wait();
-  assert.deepStrictEqual(last(bh, 'state').game.blocks, []);
-  for (const [w, i] of [[bh, 0], [bg, 1], [bh, 2]]) { tx(w, { type: 'move', index: i }); await wait(); }
-  const bs = last(bh, 'state').game;
-  assert.strictEqual(bs.blocks.length, 2, '4x4 -> 2 bloques por tanda');
-  const turnW = bs.turn === 'X' ? bh : bg;
-  tx(turnW, { type: 'move', index: bs.blocks[0].index }); await wait();
-  assert.strictEqual(last(turnW, 'error').error, 'CELL_BLOCKED');
-  assert.strictEqual(last(bh, 'state').game.turn, bs.turn, 'el turno no se gasta');
+  tx(bh, { type: 'move', index: 0, block: 5 }); await wait();
+  assert.deepStrictEqual(last(bh, 'state').game.blocks.map(x => x.index), [5]);
+  tx(bg, { type: 'move', index: 5 }); await wait();
+  assert.strictEqual(last(bg, 'error').error, 'CELL_BLOCKED');
+  const qh = await mk(), qg = await mk();
+  tx(qh, { type: 'create', mode: 'earthquake', size: 3 }); await wait();
+  tx(qg, { type: 'join', code: last(qh, 'state').code }); await wait();
+  tx(qh, { type: 'shift', dir: 'up' }); await wait();
+  assert.strictEqual(last(qh, 'error').error, 'SHIFT_COOLDOWN');
+  for (const [w, i] of [[qh, 3], [qg, 4]]) { tx(w, { type: 'move', index: i }); await wait(); }
+  tx(qh, { type: 'shift', dir: 'up' }); await wait();
+  assert.strictEqual(last(qg, 'state').game.lastEvent.type, 'earthquake');
 
   console.log('SALAS OK');
   srv.kill(); process.exit(0);

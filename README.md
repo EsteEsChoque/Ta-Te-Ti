@@ -18,7 +18,9 @@ Para probar online solo, abrí dos pestañas. Si cambiás el código del servido
 - Gravedad: elegís una columna y la pieza cae.
 - Piezas limitadas: máximo (tamaño + 1) piezas por jugador; al poner una más, desaparece tu más vieja.
 - Minas: una vez por partida escondés una mina junto a tu jugada. Si el rival pone ahí, su pieza explota y pierde el turno.
-- Bloques: cada 6 segundos aparece una tanda de bloques 🧱 (3x3: 1, 4x4: 2, 5x5: 3) que tapan casillas durante 4 segundos y desaparecen solos; parpadean antes de irse. Los tiempos están en `game.js` (`BLOCK_SPAWN_TICKS`, `BLOCK_LIFE_TICKS`, `BLOCK_TICK_MS`). Online el reloj lo lleva el servidor.
+- Bloques: junto a tu jugada podés poner un bloque 🧱 en una casilla vacía; dura unos turnos y tiene recarga (según el tamaño). Constantes en `game.js`.
+- Terremoto: cada pocas jugadas se habilita patear la mesa: en tu turno elegís una dirección (↑↓←→) y todo se desplaza; lo que sale desaparece.
+- Fuego: junto a tu jugada podés prender fuego una ficha del rival (cada 5 turnos propios); a los 2 turnos (cuenta cada jugada) se quema y desaparece. Mientras arde sigue contando para ganar. La máquina también lo usa. Constantes: `FIRE_BURN_TURNS`, `FIRE_EVERY_TURNS`.
 - Super tateti: 9 tableros de 3x3. Donde jugás define el tablero del rival; si ese tablero ya terminó, elige libre. Gana quien haga 3 tableros en línea; si nadie lo logra, quien ganó más tableros; si igualan, empate.
 
 Tamaños 3x3 / 4x4 / 5x5. En línea para ganar: 3, 4 y 4 (cambiar en `winLenFor` de game.js).
@@ -53,3 +55,7 @@ Uno a cada lado del tablero (en pantallas chicas, arriba en las esquinas). Los P
 - Cerrá el servidor viejo (Ctrl+C) y volvé a correr `npm start` después de reemplazar los archivos.
 - Recargá la página con Ctrl+F5. Abajo de todo tiene que decir `v6`.
 - Abrí siempre http://localhost:3000, no el archivo index.html (así solo anda el modo local).
+
+
+## Publicidad
+Se configura en `public/ads.js` (objeto `ADS`): `enabled`, `provider` (`'house'` con anuncios propios o `'adsense'` con `adsenseClient` y `slots`), `rotateMs`. Laterales en pantallas anchas, franja inferior en el resto; discretos (55 % de opacidad), con botón ✕ para ocultarlos en la sesión.

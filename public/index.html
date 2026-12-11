@@ -71,17 +71,10 @@
           <div id="timer" class="hidden"><div class="t" id="timerText"></div><div class="bar"><i id="timerBar"></i></div></div>
           <p id="score"></p>
           <p id="event"></p>
-          <div id="shiftbar" class="hidden">
-            <div id="shiftStatus"></div>
-            <div class="shift-dirs">
-              <button type="button" data-dir="up">↑</button>
-              <button type="button" data-dir="down">↓</button>
-              <button type="button" data-dir="left">←</button>
-              <button type="button" data-dir="right">→</button>
-              <button type="button" id="shiftCancel" class="hidden">✕</button>
-            </div>
-          </div>
           <div id="minebar"><button id="mineBtn"></button></div>
+          <div id="shiftbar" class="off"><span id="shiftText"></span>
+            <button data-dir="up" aria-label="↑">↑</button><button data-dir="left" aria-label="←">←</button><button data-dir="down" aria-label="↓">↓</button><button data-dir="right" aria-label="→">→</button>
+          </div>
           <div class="actions">
             <button id="rematch" class="hidden primary" data-i18n="btn.rematch"></button>
             <button id="reconfig" class="hidden" data-i18n="btn.reconfig"></button>
@@ -107,6 +100,8 @@
   <p id="version">v8</p>
 </main>
 
+<div id="ads"></div>
+
 <div id="settings" class="overlay hidden" role="dialog" aria-modal="true">
   <div class="card">
     <div class="top"><h2 data-i18n="settings.title"></h2><button class="back" id="settingsClose" data-i18n="settings.close"></button></div>
@@ -127,5 +122,6 @@
 <script src="sprites.js"></script>
 <script src="stage.js"></script>
 <script src="app.js"></script>
+<script src="ads.js"></script>
 </body>
 </html>

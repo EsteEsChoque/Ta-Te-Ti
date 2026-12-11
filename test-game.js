@@ -44,32 +44,36 @@ assert.strictEqual(g.board[4], null); assert.strictEqual(g.lastEvent.type, 'expl
 assert.strictEqual(g.turn, 'X', 'el que pisó la mina pierde el turno');
 bad(g, 'X', { index: 1, mine: 2 }, 'MINE_USED');
 
-// --- Bloques (por turnos): salen cada 3 jugadas, no se pisan y desaparecen ---
-g = G.newGame({ mode: 'blocks', size: 4 });
-seq(g, [['X', 0], ['O', 1], ['X', 2]]);
-assert.strictEqual(g.blocks.length, 2, '4x4 -> 2 bloques por tanda');
-const blockedIdx = g.blocks[0].index;
-bad(g, 'O', { index: blockedIdx }, 'CELL_BLOCKED');
+// --- Bloques: el jugador pone uno junto a su jugada; dura unos turnos y tiene recarga ---
+g = G.newGame({ mode: 'blocks', size: 3 });
+ok(g, 'X', { index: 0, block: 4 });
+assert.deepStrictEqual(g.blocks.map((b) => b.index), [4]); assert.strictEqual(g.blockReady.X, false);
+bad(g, 'O', { index: 4 }, 'CELL_BLOCKED');
+bad(g, 'O', { index: 1, block: 0 }, 'BLOCK_INVALID');           // casilla ocupada
+ok(g, 'O', { index: 1 });
+bad(g, 'X', { index: 2, block: 7 }, 'BLOCK_COOLDOWN');
 assert.ok(!G.randomAction(g) || g.blocks.every((b) => b.index !== G.randomAction(g).index));
-const free = () => g.board.findIndex((v, i) => v === null && !g.blocks.some((b) => b.index === i));
-for (let i = 0; i < G.BLOCK_LIFE_TURNS; i++) { const idx = free(); ok(g, g.turn, { index: idx }); }
-assert.ok(g.blocks.every((b) => b.turnsLeft > 0), 'los bloques viejos desaparecen');
+for (let i = 0; i < 6 && g.blocks.length; i++) { const m = G.randomAction(g); ok(g, g.turn, m); if (g.winner || g.draw) break; }
+assert.ok(g.winner || g.draw || g.blocks.length === 0, 'el bloque desaparece');
 g = G.newGame({ mode: 'blocks', size: 'super' });
-for (let i = 0; i < 3; i++) { const m = G.randomAction(g); ok(g, g.turn, m); }
-assert.ok(g.blocks.length > 0 && g.blocks.every((b) => b.board !== undefined), 'en super hay bloques en cada subtablero');
+ok(g, 'X', { board: 4, index: 0, block: { board: 2, index: 2 } });
+assert.strictEqual(g.blocks[0].board, 2); assert.strictEqual(g.blocks[0].index, 2);
 
-// --- Terremoto: cada 3 jugadas desplaza todo; lo que sale del tablero desaparece ---
+// --- Terremoto: cada pocas jugadas se habilita patear la mesa; lo que sale desaparece ---
 g = G.newGame({ mode: 'earthquake', size: 3 });
-g.board[0] = 'X'; g.board[4] = 'O';
-G.triggerEarthquake(g, () => 0);   // 'up'
-assert.deepStrictEqual(g.lastEvent, { type: 'earthquake', dir: 'up', lost: [{ index: 0, symbol: 'X' }] });
+assert.strictEqual(G.shiftBoard(g, 'X', 'up').error, 'SHIFT_COOLDOWN');
+seq(g, [['X', 0], ['O', 4]]);
+assert.ok(g.shiftReady.X && g.shiftReady.O, 'tras la 2.ª jugada se habilita');
+assert.strictEqual(G.shiftBoard(g, 'X', 'sideways').error, 'INVALID_DIR');
+assert.strictEqual(G.shiftBoard(g, 'O', 'up').error, 'NOT_YOUR_TURN');
+assert.ok(G.shiftBoard(g, 'X', 'up').ok);
+assert.deepStrictEqual(g.lastEvent, { type: 'earthquake', dir: 'up', by: 'X', lost: [{ index: 0, symbol: 'X' }] });
 assert.strictEqual(g.board[1], 'O'); assert.strictEqual(g.board[4], null);
-g = G.newGame({ mode: 'earthquake', size: 3 });
-seq(g, [['X', 8], ['O', 7], ['X', 6]]);
-assert.strictEqual(g.lastEvent.type, 'earthquake');
+assert.strictEqual(G.shiftBoard(g, 'X', 'up').error, 'SHIFT_ALREADY_USED');
+ok(g, 'X', { index: 8 }); assert.strictEqual(g.shiftCooldown.X, G.SHIFT_COOLDOWN_TURNS);
 g = G.newGame({ mode: 'earthquake', size: 'super' });
-g.subs[0][0] = 'X'; g.subs[1][0] = 'O';
-G.triggerEarthquake(g, () => 0.5);   // 'left'
+g.subs[0][0] = 'X'; g.subs[1][0] = 'O'; g.shiftReady = { X: true, O: true };
+assert.ok(G.shiftBoard(g, 'X', 'left').ok);
 assert.deepStrictEqual(g.lastEvent.lost, [{ board: 0, index: 0, symbol: 'X' }]);
 assert.strictEqual(g.subs[0][2], 'O', 'cruza del subtablero 1 al 0');
 

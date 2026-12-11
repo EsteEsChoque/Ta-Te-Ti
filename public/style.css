@@ -215,6 +215,12 @@ input[type=text], #joinCode { font:inherit; text-transform:uppercase; text-align
 #shiftbar { display:flex; align-items:center; gap:6px; margin:0 0 8px; min-height:44px; flex-wrap:wrap; }
 #shiftbar.off { display:none; }
 #shiftbar #shiftText { flex:1 1 100%; font-size:13px; }
+#game #mineBtn.cd, #shiftbar.cd #shiftText { display:flex; align-items:center; justify-content:center; gap:10px; background:var(--panel2); color:var(--mute); border:var(--cell-border); border-radius:999px; opacity:.75; cursor:default; }
+#shiftbar.cd #shiftText { padding:8px 12px; font-size:14px; flex-basis:100%; }
+#shiftbar.cd button { display:none; }
+.chip { display:inline-grid; place-items:center; min-width:26px; height:26px; padding:0 6px; box-sizing:border-box; border-radius:999px; background:var(--mute); color:var(--panel); font-size:14px; font-weight:800; line-height:1; }
+.cell .cnt { position:absolute; right:3px; bottom:3px; min-width:calc(24cqw / var(--n)); height:calc(24cqw / var(--n)); display:grid; place-items:center; padding:0 2px; box-sizing:border-box; border-radius:999px; background:rgba(110,110,120,.85); color:#fff; font:700 calc(16cqw / var(--n))/1 system-ui, sans-serif; font-style:normal; text-shadow:none; pointer-events:none; }
+.sub .cell .cnt { right:1px; bottom:1px; min-width:calc(100cqw / 9 * .4); height:calc(100cqw / 9 * .4); font-size:calc(100cqw / 9 * .28); }
 #shiftbar button { flex:1; height:40px; padding:0; font-size:18px; }
 #game #mineBtn { width:100%; height:56px; padding:4px 10px; font-size:14px; line-height:1.25; }
 #game .actions { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; min-height:48px; }
@@ -417,3 +423,5 @@ body.has-ads { padding-bottom:78px; }
 @media (min-width:700px) { body.has-ads:not(.ingame) .ad-left, body.has-ads:not(.ingame) .ad-right { display:flex; } body.has-ads:not(.ingame) .ad-bottom { display:none; } body.has-ads:not(.ingame) { padding-bottom:16px; } }
 @media (min-width:1600px) { body.has-ads.ingame .ad-left, body.has-ads.ingame .ad-right { display:flex; } body.has-ads.ingame .ad-bottom { display:none; } body.has-ads.ingame { padding-bottom:16px; } }
 @media (prefers-reduced-motion:reduce) { #ads, .ad { transition:none; } }
+/* En partida la franja inferior solo aparece si sobra altura, para no tapar el tablero. */
+@media (max-height:899px) { body.has-ads.ingame .ad-bottom { display:none; } body.has-ads.ingame { padding-bottom:16px; } }

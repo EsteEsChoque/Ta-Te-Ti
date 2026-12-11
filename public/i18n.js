@@ -115,6 +115,10 @@
     'fire.choose': ['Tocá una ficha del rival… (cancelar)', 'Tap a rival piece… (cancel)', 'Toque numa peça do rival… (cancelar)', 'Touchez un pion adverse… (annuler)'],
     'fire.ready': ['🔥 Fuego listo (casilla {n}) · quitar', '🔥 Fire ready (cell {n}) · remove', '🔥 Fogo pronto (casa {n}) · remover', '🔥 Feu prêt (case {n}) · retirer'],
     'fire.cooldown': ['🔥 Fuego disponible en {n} turno(s)', '🔥 Fire available in {n} turn(s)', '🔥 Fogo disponível em {n} turno(s)', '🔥 Feu disponible dans {n} tour(s)'],
+    'shift.name': ['🌋 Patear la mesa', '🌋 Kick the table', '🌋 Chutar a mesa', '🌋 Secouer la table'],
+    'mine.name': ['💣 Mina', '💣 Mine', '💣 Mina', '💣 Mine'],
+    'block.name': ['🧱 Bloque', '🧱 Block', '🧱 Bloco', '🧱 Bloc'],
+    'fire.name': ['🔥 Fuego', '🔥 Fire', '🔥 Fogo', '🔥 Feu'],
     'ads.label': ['Publicidad', 'Advertisement', 'Publicidade', 'Publicité'],
     'shift.cooldown': ['🌋 Patear de nuevo en {n} turno(s)', '🌋 Kick again in {n} turn(s)', '🌋 Chutar de novo em {n} turno(s)', '🌋 Secouer de nouveau dans {n} tour(s)'],
     'shift.wait': ['🌋 La mesa se podrá patear pronto', '🌋 The table can be kicked soon', '🌋 A mesa poderá ser chutada em breve', '🌋 La table pourra bientôt être secouée'],
@@ -134,8 +138,6 @@
 
     'hint.hostOnly': ['Solo el host puede cambiar el modo o el tamaño.', 'Only the host can change the mode or the size.', 'Só o host pode mudar o modo ou o tamanho.', 'Seul l\'hôte peut changer le mode ou la taille.'],
 
-    'confirm.online': ['¿Abandonar la partida? Tu rival será avisado.', 'Abandon the game? Your rival will be notified.', 'Abandonar a partida? Seu rival será avisado.', 'Abandonner la partie ? Votre adversaire sera prévenu.'],
-    'confirm.local': ['¿Salir de la partida local? Se pierde el progreso.', 'Leave the local game? Progress will be lost.', 'Sair da partida local? O progresso será perdido.', 'Quitter la partie locale ? La progression sera perdue.'],
 
     'err.GAME_OVER': ['La partida terminó', 'The game is over', 'A partida terminou', 'La partie est terminée'],
     'err.NOT_YOUR_TURN': ['No es tu turno', 'It is not your turn', 'Não é a sua vez', 'Ce n\'est pas votre tour'],

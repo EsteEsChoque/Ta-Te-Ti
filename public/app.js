@@ -305,9 +305,6 @@ function startLocal(config, opts = {}) {
   initLocalGame(config);
 }
 function tryLeave() {
-  const g = last && last.game;
-  const playing = !!g && !(g.winner || g.draw) && (local || last.opponentConnected);
-  if (playing && !confirm(t(local ? 'confirm.local' : 'confirm.online'))) return;
   leaveGame();
 }
 function leaveGame() {
@@ -424,7 +421,7 @@ function eventText(game) {
   return evs.join(' ');
 }
 
-function paintCell(c, { val, isMine, isPending, pendIcon, isBoom, isWin, isLast, isOld, blk, fire, free, canAct }) {
+function paintCell(c, { val, isMine, isPending, pendIcon, isBoom, isWin, isLast, isOld, blk, fire, free, canAct, n }) {
   let txt = val || '';
   let cls = 'cell' + (val ? ' ' + val : '');
   if (!val) {
@@ -439,6 +436,7 @@ function paintCell(c, { val, isMine, isPending, pendIcon, isBoom, isWin, isLast,
   if (isLast && val) cls += ' last';
   if (isOld) cls += ' old';
   c.textContent = txt;
+  if (n) { const i = document.createElement('i'); i.className = 'cnt'; i.textContent = n; c.appendChild(i); }
   c.className = cls;
   c.disabled = !(canAct && free);
 }
@@ -493,18 +491,7 @@ function render(state) {
 
   renderBoard(game, myTurn);
 
-  $('minebar').classList.toggle('off', !canExtra);
-  if (canExtra) {
-    const k = game.mode === 'fire' ? 'fire' : game.mode === 'blocks' ? 'block' : 'mine';
-    const locked = extraCd > 0 || (game.mode === 'blocks' && !game.blockReady[you]);
-    const labelPos = pending !== null
-      ? (typeof pending === 'object' ? `${pending.board + 1}-${pending.index + 1}` : pending + 1)
-      : null;
-    $('mineBtn').textContent = locked ? t(k + '.cooldown', { n: Math.max(extraCd, 1) })
-      : labelPos !== null ? t(k + '.ready', { n: labelPos }) : placing ? t(k + '.choose') : t(k + '.add');
-    $('mineBtn').className = (placing || pending !== null) ? 'primary' : '';
-    $('mineBtn').disabled = locked;
-  }
+  renderExtra(game, myTurn, canExtra, extraCd);
   renderShift(game, myTurn);
 
   $('rematch').classList.toggle('hidden', !over);
@@ -516,14 +503,45 @@ function render(state) {
   if (window.Stage) Stage.sync(state, { local, aiMode });
 }
 
+// Chip gris redondeado con la cuenta regresiva (o ✓ si ya no se puede usar más).
+const chip = n => `<b class="chip">${n}</b>`;
+
+// Botón de la acción extra (mina, bloque, fuego): activo, o gris con un número que baja hasta poder usarla de nuevo.
+function renderExtra(game, myTurn, canExtra, extraCd) {
+  const btn = $('mineBtn'), mode = game.mode;
+  const k = { fire: 'fire', blocks: 'block', mine: 'mine' }[mode];
+  if (!k) return;
+  const mineUsed = mode === 'mine' && !(game.minesLeft && game.minesLeft[you]);
+  const cd = mode === 'mine' ? ((game.mineCooldown && game.mineCooldown[you]) || 0)
+    : extraCd || (mode === 'blocks' && !game.blockReady[you] ? 1 : 0);
+  const locked = mineUsed || cd > 0;
+  $('minebar').classList.remove('off');
+  if (locked) {
+    clearAction();
+    btn.className = 'cd'; btn.disabled = true;
+    btn.innerHTML = `<span>${t(k + '.name')}</span>${chip(mineUsed && !cd ? '✓' : cd)}`;
+    return;
+  }
+  $('minebar').classList.toggle('off', !canExtra);
+  const pos = pending !== null
+    ? (typeof pending === 'object' ? `${pending.board + 1}-${pending.index + 1}` : pending + 1) : null;
+  btn.textContent = pos !== null ? t(k + '.ready', { n: pos }) : placing ? t(k + '.choose') : t(k + '.add');
+  btn.className = (placing || pending !== null) ? 'primary' : '';
+  btn.disabled = false;
+}
+
 // Terremoto: botones para patear la mesa (se habilita cada pocas jugadas; después hay que esperar).
 function renderShift(game, myTurn) {
   const on = game.mode === 'earthquake';
   $('shiftbar').classList.toggle('off', !on);
   if (!on) return;
-  const ready = !!game.shiftReady[you] && !game.shiftCooldown[you] && !game._shiftedThisTurn;
-  $('shiftText').textContent = game.shiftCooldown[you] > 0 ? t('shift.cooldown', { n: game.shiftCooldown[you] })
-    : ready || game._shiftedThisTurn ? t('shift.label') : t('shift.wait');
+  const cd = game.shiftCooldown[you] || 0, ready = !!game.shiftReady[you] && !cd && !game._shiftedThisTurn;
+  // Jugadas que faltan para que se habilite (si no hay recarga propia pendiente).
+  const mc = game.moveCount || 0, first = Game.EARTHQUAKE_FIRST_MOVE, every = Game.EARTHQUAKE_EVERY;
+  const toReady = mc < first ? first - mc : every - ((mc - first) % every);
+  const wait = cd || (game.shiftReady[you] ? 0 : toReady);
+  $('shiftbar').classList.toggle('cd', wait > 0);
+  $('shiftText').innerHTML = wait > 0 ? `<span>${t('shift.name')}</span>${chip(wait)}` : `<span>${t('shift.label')}</span>`;
   document.querySelectorAll('#shiftbar [data-dir]').forEach(b => { b.disabled = !(myTurn && ready); });
 }
 
@@ -545,9 +563,14 @@ function renderBoard(game, myTurn) {
   const key = (b, i) => (sup ? `${b}:${i}` : `${i}`);
   const keyOf = p => (p == null ? null : typeof p === 'object' ? key(p.board, p.index) : key(0, p));
 
-  const oldest = new Set();
+  // Piezas limitadas: jugadas propias que faltan para que cada ficha desaparezca (la más vieja sale con la próxima).
+  const oldest = new Set(), life = new Map();
   if (game.mode === 'limit' && game.order) {
-    ['X', 'O'].forEach(p => { if (game.order[p].length === game.limit) oldest.add(keyOf(game.order[p][0])); });
+    ['X', 'O'].forEach(p => {
+      const ord = game.order[p];
+      if (ord.length === game.limit) oldest.add(keyOf(ord[0]));
+      ord.forEach((pos, j) => life.set(keyOf(pos), game.limit - ord.length + j + 1));
+    });
   }
   const blockOf = new Map((game.blocks || []).map(b => [key(b.board, b.index), b]));
   const mineKey = isMineMode ? keyOf(game.myMine) : null;
@@ -576,6 +599,7 @@ function renderBoard(game, myTurn) {
         val, blk, free, canAct: myTurn, fire: fireOf.get(k),
         isMine: mineKey === k, isPending: pendKey === k, pendIcon: (EXTRA[game.mode] || {}).icon, isBoom: boomKey === k, isLast: lastKey === k,
         isWin: !sup && !!(game.line && game.line.includes(i)), isOld: oldest.has(k),
+        n: life.get(k) || (blk && blk.turnsLeft) || (fireOf.get(k) && fireOf.get(k).turnsLeft) || 0,
       });
     });
   }

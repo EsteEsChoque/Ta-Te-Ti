@@ -67,7 +67,7 @@
   function tick() {
     if (!ctx || ctx.state !== 'running') return;
     const spb = eighthSec();
-    while (nextTime < ctx.currentTime + 0.3) {
+    while (nextTime < ctx.currentTime + 1.2) {   // margen amplio: si la página se ocupa un momento, la música sigue
       schedule(step, nextTime);
       nextTime += spb;
       step = (step + 1) % 8;

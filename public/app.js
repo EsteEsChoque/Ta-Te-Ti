@@ -35,7 +35,7 @@ const GRID_MODE_KEYS = ((window.Game && Game.MODES) || ['classic', 'gravity', 'l
 // ---------- Helpers compartidos de UI y estado ----------
 let ws = null, you = null, last = null, inRoom = false;
 let local = false, lg = null, localCfg = null;
-let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null, aiSwapped = false;
+let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null, aiSwapped = false, aiToken = 0, aiPly = 0;
 let tally = { me: 0, rival: 0, draws: 0 }, tallyGame = null;   // marcador de la sesión (local / máquina)
 let placing = false, pending = null;   // acción extra (mina o fuego): eligiendo casilla / casilla ya elegida
 let listTimer = null, roomsCache = null;
@@ -153,7 +153,7 @@ function openSetup(kind) {
 }
 
 // ---------- Conexión (online) ----------
-function clearAiTimer() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+function clearAiTimer() { aiToken++; if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
 function stopListing() { clearInterval(listTimer); listTimer = null; }
 function closeSocket() {
   clearAiTimer();
@@ -248,22 +248,52 @@ function localTimeout() {
 // ---------- Acciones (online, local o vs. máquina) ----------
 const isAiTurn = () => !!(local && aiMode && lg && !lg.winner && !lg.draw && lg.turn === aiSide);
 
+// Cuánto se "piensa" la máquina (ms). Con tiempo por turno: (límite - 1) s, o sea 0 con 1 s, 1 s con 2 s, 2 s con 3 s…
+// Sin tiempo: al azar entre 1 y 2 s, y a medida que avanza la partida tarda un poco más.
+function aiDelay() {
+  if (lg.timeLimit) return (lg.timeLimit - 1) * 1000;
+  const grow = Math.min(2, Math.max(0, aiPly - 3) * 0.2);
+  return Math.round((1 + Math.random() + grow) * 10) * 100;
+}
+
+// El cálculo corre en un Worker (si el navegador lo permite) para no frenar el audio.
+let aiWorker = null, aiWorkerOk = typeof Worker !== 'undefined', aiReq = 0;
+function thinkAi(game, sym, diff, done) {
+  if (aiWorkerOk) {
+    try {
+      if (!aiWorker) {
+        aiWorker = new Worker('aiworker.js');
+        aiWorker.onerror = () => { aiWorkerOk = false; aiWorker = null; };
+      }
+      const id = ++aiReq;
+      aiWorker.onmessage = e => { if (e.data.id === id) done(e.data.move); };
+      aiWorker.postMessage({ id, game, sym, diff });
+      return;
+    } catch { aiWorkerOk = false; }
+  }
+  setTimeout(() => done(Game.chooseAiMove(game, sym, diff)), 0);
+}
+
 function scheduleAiMove() {
   clearAiTimer();
-  if (!isAiTurn()) return;
-  aiTimer = setTimeout(() => {
-    aiTimer = null;
-    if (!isAiTurn() || typeof Game.chooseAiMove !== 'function') return;
-    const move = Game.chooseAiMove(lg, aiSide, aiDiff);
+  if (!isAiTurn() || typeof Game.chooseAiMove !== 'function') return;
+  const token = ++aiToken, game = lg;
+  let move, ready = false, waited = false;
+  const apply = () => {
+    if (!ready || !waited || token !== aiToken || lg !== game || !isAiTurn()) return;
     if (move && Game.play(lg, aiSide, move).ok) {
+      aiPly++;
       clearAction();
       afterLocalMove();
     }
-  }, aiDiff === 'impossible' ? 180 : 280);
+  };
+  aiTimer = setTimeout(() => { aiTimer = null; waited = true; apply(); }, aiDelay());
+  thinkAi(JSON.parse(JSON.stringify(lg)), aiSide, aiDiff, m => { move = m; ready = true; apply(); });
 }
 
 function initLocalGame(config) {
   lg = Game.newGame(config);
+  aiPly = 0;
   localCfg = { mode: lg.mode, size: lg.size, boardType: lg.isSuper ? 'super' : 'grid', time: lg.timeLimit };
   clearAction();
   builtKey = null;

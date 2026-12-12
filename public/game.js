@@ -661,5 +661,5 @@ const api = {
   FIRE_BURN_TURNS, FIRE_EVERY_TURNS,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
-else window.Game = api;
+else (typeof window !== 'undefined' ? window : self).Game = api;   // navegador o Web Worker
 })();

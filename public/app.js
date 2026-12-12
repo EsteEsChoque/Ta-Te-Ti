@@ -14,6 +14,7 @@ const prefs = {
   lang: store.get('lang', I18N.detect()),
   theme: store.get('theme', 'dark'),
   vol: store.get('vol', 50),
+  sfx: store.get('sfx', 70),
   muted: store.get('muted', false),
 };
 if (!I18N.has(prefs.lang)) prefs.lang = 'es';
@@ -23,7 +24,8 @@ const isSuperGame = g => !!(g && (g.isSuper || g.size === 'super' || g.mode === 
 const gridSizeOf = g => (g && g.gridSize) || (typeof g?.size === 'number' ? g.size : 3);
 const sizeLabel = (mode, size) => (size === 'super' || mode === 'super') ? '3x3x3' : `${size}x${size}`;
 const modeName = key => t('mode.' + key);
-const modeDesc = (key, size) => t('mode.' + key + '.d', { n: (typeof size === 'number' ? size : 3) + 1 });
+const modeDesc = (key, size) => { const n = typeof size === 'number' ? size : 3; return t('rule.' + key, { k: Game.winLenFor(n), n: n + 1 }); };
+const otherSym = s => (s === 'X' ? 'O' : 'X');
 const errText = code => { const s = t('err.' + code); return s === 'err.' + code ? code : s; };
 
 const BOARD_CHOICES = [3, 4, 5, 'super'];
@@ -33,7 +35,8 @@ const GRID_MODE_KEYS = ((window.Game && Game.MODES) || ['classic', 'gravity', 'l
 // ---------- Helpers compartidos de UI y estado ----------
 let ws = null, you = null, last = null, inRoom = false;
 let local = false, lg = null, localCfg = null;
-let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null;
+let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null, aiSwapped = false;
+let tally = { me: 0, rival: 0, draws: 0 }, tallyGame = null;   // marcador de la sesión (local / máquina)
 let placing = false, pending = null;   // acción extra (mina o fuego): eligiendo casilla / casilla ya elegida
 let listTimer = null, roomsCache = null;
 let builtKey = null;
@@ -281,6 +284,7 @@ function act(msg) {
     renderLocal();
   } else if (msg.type === 'rematch') {
     clearAiTimer();
+    if (aiMode) { aiSide = otherSym(aiSide); aiSwapped = true; }   // revancha cambiando de lado
     initLocalGame(localCfg);
   }
 }
@@ -291,11 +295,20 @@ function afterLocalMove() {
   renderLocal();
   scheduleAiMove();
 }
+function countLocal() {
+  if (!lg || !(lg.winner || lg.draw) || tallyGame === lg) return;
+  tallyGame = lg;
+  if (lg.draw) tally.draws++;
+  else if (aiMode ? lg.winner !== aiSide : lg.winner === 'X') tally.me++;
+  else tally.rival++;
+}
 function renderLocal() {
-  const viewer = aiMode ? 'X' : lg.turn;
+  countLocal();
+  const viewer = aiMode ? otherSym(aiSide) : lg.turn;
   const g = Game.viewFor(lg, viewer);
   if (!aiMode) g.myMine = null;
-  render({ you: viewer, code: null, game: g, opponentConnected: true, isHost: true, public: false, notice: null, timer: null });
+  render({ you: viewer, code: null, game: g, opponentConnected: true, isHost: true, public: false, timer: null,
+    notice: aiMode && aiSwapped && (lg.board || lg.subs.flat()).filter(Boolean).length <= 1 ? 'SWAPPED' : null, tally: { ...tally } });
 }
 function startLocal(config, opts = {}) {
   if (typeof Game === 'undefined') return showError(t('net.nogame'), true);
@@ -303,6 +316,8 @@ function startLocal(config, opts = {}) {
   local = true;
   aiMode = !!opts.ai;
   aiSide = opts.aiSide || 'O';
+  aiSwapped = false;
+  if (!opts.keepTally) { tally = { me: 0, rival: 0, draws: 0 }; tallyGame = null; }
   aiDiff = AI_DIFFS.includes(opts.aiDiff) ? opts.aiDiff : 'impossible';
   initLocalGame(config);
 }
@@ -311,7 +326,8 @@ function tryLeave() {
 }
 function leaveGame() {
   closeSocket();
-  local = false; aiMode = false; lg = null; last = null; builtKey = null;
+  local = false; aiMode = false; lg = null; last = null; builtKey = null; sfxPrev = null;
+  tally = { me: 0, rival: 0, draws: 0 }; tallyGame = null;
   clearAction(); setDeadline(null, 0);
   if (window.Stage) Stage.reset();
   show('home');
@@ -443,12 +459,33 @@ function paintCell(c, { val, isMine, isPending, pendIcon, isBoom, isWin, isLast,
   c.disabled = !(canAct && free);
 }
 
+// ---------- Efectos de sonido: se deducen de lo que cambió entre un estado y el siguiente ----------
+let sfxPrev = null;
+function sfxCue(game) {
+  const mv = game.lastMove == null ? '' : JSON.stringify(game.lastMove);
+  const ev = game.lastEvent ? JSON.stringify(game.lastEvent) : '';
+  const over = game.winner ? game.winner : game.draw ? 'D' : '';
+  const cur = { mv, ev, over, blocks: (game.blocks || []).length };
+  const prev = sfxPrev;
+  sfxPrev = cur;
+  if (!prev || !mv || (prev.mv === mv && prev.ev === ev && prev.over === over)) return;   // sin cambios o partida nueva
+  const moved = prev.mv !== mv, evType = game.lastEvent && ev !== prev.ev ? game.lastEvent.type : null;
+  const mover = over ? game.turn : otherSym(game.turn);
+  if (moved && evType !== 'explosion') Sfx.play('place' + mover);
+  if (evType) Sfx.play({ explosion: 'explosion', ignite: 'ignite', burned: 'burned', earthquake: 'quake' }[evType], moved && evType !== 'explosion' ? 0.12 : 0);
+  if (moved && cur.blocks > prev.blocks) Sfx.play('block', 0.08);
+  if (over && prev.over !== over) {
+    Sfx.play(over === 'D' ? 'draw' : (local && !aiMode) || over === you ? 'win' : 'lose', 0.25);
+  }
+}
+
 function render(state) {
   last = state;
   const { code, game, opponentConnected } = state;
   const sup = isSuperGame(game);
   const gSize = gridSizeOf(game);
   you = state.you;
+  sfxCue(game);
   const over = !!(game.winner || game.draw);
   const aiThinking = isAiTurn();
   const myTurn = opponentConnected && !over && !aiThinking && game.turn === you;
@@ -468,7 +505,7 @@ function render(state) {
   $('codeLabel').textContent = local ? (aiMode ? t('room.ai') : t('room.local')) : t('room.label');
   $('codeText').textContent = local ? '' : code;
   $('codeExtra').textContent = local ? '' : `· ${t(state.public ? 'room.open' : 'room.private')}${state.isHost ? ' · ' + t('room.host') : ''}`;
-  if (!state.tick) $('notice').textContent = state.notice ? t('notice.' + state.notice) : '';
+  if (!state.tick) $('notice').textContent = state.notice ? t('notice.' + state.notice, { s: state.you }) : '';
   $('game').dataset.mode = game.mode;
   $('game').dataset.board = sup ? 'super' : 'grid';
   build(game);
@@ -483,7 +520,11 @@ function render(state) {
 
   $('modeName').textContent = sup ? `${modeName('super')} · ${modeName(game.mode)}` : modeName(game.mode);
   $('modeMeta').textContent = metaText(game);
-  $('info').textContent = modeDesc(game.mode, gSize) + (local && !aiMode && game.mode === 'mine' ? ' ' + t('mine.localNote') : '');
+  $('rules').textContent = modeDesc(game.mode, gSize) + (sup ? ' ' + t('rule.super') : '') + (local && !aiMode && game.mode === 'mine' ? ' ' + t('mine.localNote') : '');
+  $('helpBtn').setAttribute('aria-label', t('rules.title'));
+  const tl = state.tally, total = tl ? tl.me + tl.rival + tl.draws : 0;
+  const [n1, n2] = local && !aiMode ? ['X', 'O'] : [t('tally.you'), t(local ? 'tally.machine' : 'tally.rival')];
+  $('tally').textContent = total ? `${n1} ${tl.me} · ${t('tally.draws')} ${tl.draws} · ${n2} ${tl.rival}` : '';
 
   const xs = sup ? game.subWinner.filter(w => w === 'X').length : 0;
   const os = sup ? game.subWinner.filter(w => w === 'O').length : 0;
@@ -627,6 +668,8 @@ function renderSettings() {
   const v = prefs.muted ? 0 : prefs.vol;
   $('vol').value = v;
   $('volLabel').textContent = t('settings.vol', { n: v });
+  $('sfx').value = prefs.sfx;
+  $('sfxLabel').textContent = t('settings.sfx', { n: prefs.sfx });
   $('muteBtn').textContent = (prefs.muted || prefs.vol === 0 ? '🔇 ' + t('settings.unmute') : '🔊 ' + t('settings.mute'));
 }
 function refreshUI() {
@@ -655,6 +698,13 @@ $('vol').oninput = e => {
   syncAudioPrefs();
   renderSettings();
 };
+$('sfx').oninput = e => {
+  prefs.sfx = Number(e.target.value);
+  store.set('sfx', prefs.sfx);
+  Sfx.setVolume(prefs.sfx / 100);
+  renderSettings();
+};
+$('sfx').onchange = () => Sfx.play('placeX');
 $('muteBtn').onclick = () => {
   if (prefs.vol === 0) { prefs.vol = 50; prefs.muted = false; } else prefs.muted = !prefs.muted;
   syncAudioPrefs();
@@ -667,7 +717,7 @@ function firstGesture() {
   if (gestured) return;
   gestured = true;
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.removeEventListener(ev, firstGesture, true));
-  Music.setVolume(prefs.vol / 100); Music.setMuted(prefs.muted); Music.setStyle(prefs.theme);
+  Music.setVolume(prefs.vol / 100); Music.setMuted(prefs.muted); Music.setStyle(prefs.theme); Sfx.setVolume(prefs.sfx / 100);
   Music.start();
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, firstGesture, true));
@@ -695,7 +745,7 @@ $('setupGo').onclick = () => {
   if (setupFor === 'ai') return startLocal(cfg, { ai: true, aiSide: 'O', aiDiff: pick.aiDiff });
   if (setupFor === 'local') return startLocal(cfg, { ai: false });
   if (setupFor === 'reconfig') {
-    if (aiMode) { aiDiff = pick.aiDiff; return startLocal(cfg, { ai: true, aiSide: 'O', aiDiff: pick.aiDiff }); }
+    if (aiMode) { aiDiff = pick.aiDiff; return startLocal(cfg, { ai: true, aiSide, aiDiff: pick.aiDiff, keepTally: true }); }
     if (local) return initLocalGame(cfg);
     return sendMsg({ type: 'reconfig', ...cfg });
   }
@@ -714,6 +764,8 @@ $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin()
 $('rematch').onclick = () => { act({ type: 'rematch' }); if (!local) $('status').textContent = t('status.waitRematch'); };
 $('leave').onclick = tryLeave;
 $('reconfig').onclick = () => openSetup('reconfig');
+$('helpBtn').onclick = e => { e.stopPropagation(); $('rules').classList.toggle('hidden'); };
+document.addEventListener('click', () => $('rules').classList.add('hidden'));
 $('mineBtn').onclick = () => {
   if (pending !== null) clearAction();
   else placing = !placing;
@@ -723,5 +775,6 @@ $('mineBtn').onclick = () => {
 document.querySelectorAll('#shiftbar [data-dir]').forEach(b => { b.onclick = () => act({ type: 'shift', dir: b.dataset.dir }); });
 
 // ---------- Arranque ----------
+Sfx.setVolume(prefs.sfx / 100);
 applyTheme();
 refreshUI();

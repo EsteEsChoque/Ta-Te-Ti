@@ -34,6 +34,7 @@ setTimeout(async () => {
   a.send(JSON.stringify({ type: 'rematch' })); b.send(JSON.stringify({ type: 'rematch' })); await wait();
   assert.strictEqual(last(a).game.winner, null);
   assert(last(a).game.board.every(x => x === null));
+  assert.strictEqual(last(a).you, 'O'); assert.strictEqual(last(b).you, 'X');   // la revancha cambia de lado
 
   // sala inexistente y sala llena
   const c = await mk();
@@ -42,11 +43,11 @@ setTimeout(async () => {
   c.send(JSON.stringify({ type: 'join', code })); await wait();
   assert.strictEqual(last(c).error, 'ROOM_FULL');
 
-  // desconexión de X: O queda esperando y un nuevo jugador puede entrar
+  // desconexión de a (ahora O): b queda esperando y un nuevo jugador toma el lugar libre
   a.close(); await wait();
   assert.strictEqual(last(b).opponentConnected, false);
   c.send(JSON.stringify({ type: 'join', code })); await wait();
-  assert.strictEqual(last(c).you, 'X');
+  assert.strictEqual(last(c).you, 'O');
 
   console.log('TODO OK');
   srv.kill(); process.exit(0);

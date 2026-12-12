@@ -110,6 +110,26 @@ setTimeout(async () => {
   tx(qh, { type: 'shift', dir: 'up' }); await wait();
   assert.strictEqual(last(qg, 'state').game.lastEvent.type, 'earthquake');
 
+  // --- Revancha cambiando de lado y marcador de la sesión ---
+  const sh = await mk(), sg = await mk();
+  tx(sh, { type: 'create', mode: 'classic', size: 3 }); await wait();
+  tx(sg, { type: 'join', code: last(sh, 'state').code }); await wait();
+  assert.deepStrictEqual(last(sh, 'state').tally, { me: 0, rival: 0, draws: 0 });
+  for (const [w, i] of [[sh, 0], [sg, 3], [sh, 1], [sg, 4], [sh, 2]]) { tx(w, { type: 'move', index: i }); await wait(); }   // gana el anfitrión (X)
+  assert.deepStrictEqual(last(sh, 'state').tally, { me: 1, rival: 0, draws: 0 });
+  assert.deepStrictEqual(last(sg, 'state').tally, { me: 0, rival: 1, draws: 0 });
+  tx(sh, { type: 'rematch' }); tx(sg, { type: 'rematch' }); await wait();
+  assert.strictEqual(last(sh, 'state').you, 'O'); assert.strictEqual(last(sg, 'state').you, 'X');
+  assert.strictEqual(last(sh, 'state').isHost, true, 'el anfitrión sigue siendo el anfitrión');
+  assert.strictEqual(last(sg, 'state').notice, 'SWAPPED');
+  assert.deepStrictEqual(last(sh, 'state').tally, { me: 1, rival: 0, draws: 0 }, 'el marcador sobrevive a la revancha');
+  tx(sg, { type: 'move', index: 0 }); await wait();                      // ahora el invitado es X y empieza
+  assert.strictEqual(last(sh, 'state').game.board[0], 'X');
+  for (const [w, i] of [[sh, 3], [sg, 1], [sh, 4], [sg, 8], [sh, 5]]) { tx(w, { type: 'move', index: i }); await wait(); }   // gana el anfitrión (O)
+  assert.deepStrictEqual(last(sh, 'state').tally, { me: 2, rival: 0, draws: 0 });
+  sg.close(); await wait();
+  assert.deepStrictEqual(last(sh, 'state').tally, { me: 0, rival: 0, draws: 0 }, 'rival nuevo: marcador en cero');
+
   console.log('SALAS OK');
   srv.kill(); process.exit(0);
 }, 600);

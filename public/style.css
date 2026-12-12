@@ -156,7 +156,6 @@ input[type=text], #joinCode { font:inherit; text-transform:uppercase; text-align
 #modeMeta { display:block; font-size:13px; color:var(--mute); min-height:2.7em; line-height:1.35; }
 #code { font-size:13px; color:var(--mute); margin-bottom:6px; min-height:24px; }
 #code b { color:var(--ink); letter-spacing:3px; font-size:16px; }
-#info { font-size:12.5px; color:var(--mute); margin:0 0 6px; min-height:72px; line-height:1.4; }
 #notice { margin:0 0 6px; min-height:22px; font-size:14px; color:var(--notice); }
 #notice:empty { display:block; }
 #status { margin:0 0 6px; min-height:3.6em; font-size:17px; line-height:1.3; display:flex; align-items:center; justify-content:center; }
@@ -280,11 +279,11 @@ body.ingame #bg { opacity:0; }
   .game-side { display:contents; }
   #modeBadge { order:1; } #code { order:2; } #notice { order:3; } #status { order:4; } #timer { order:5; }
   #score { order:6; } #event { order:7; } .game-main { order:8; } #minebar { order:9; } #shiftbar { order:9; }
-  #game .actions { order:10; } #info { order:11; } #hostHint { order:12; }
+  #game .actions { order:10; } #hostHint { order:12; }
   #game #status { min-height:2.7em; }
   #game #event { min-height:3.1em; font-size:13px; }
   #game #notice { min-height:20px; }
-  #game #info, #game #hostHint { min-height:0; }
+  #game #hostHint { min-height:0; }
 }
 
 @media (min-width:768px) {
@@ -451,7 +450,7 @@ body.ingame .cast-name { font-size:10px; }
 #game #mineBtn { height:44px; }
 #shiftbar { min-height:0; margin:0 0 6px; }
 #game .actions { min-height:0; } #game .actions button { height:42px; }
-#info, #hostHint { display:none; }
+#hostHint { display:none; }
 .boardwrap { margin:0 auto 6px; }
 @media (max-width:767px) {
   body.ingame .cast { --cast-w:40px; }
@@ -464,7 +463,7 @@ body.ingame .cast-name { font-size:10px; }
   #modeBadge { flex-direction:row; gap:8px; align-items:baseline; padding:6px 10px; margin-bottom:5px; }
   #modeBadge #modeName { font-size:16px; }
   /* alto disponible para el tablero = pantalla menos el resto de la interfaz */
-  #game { --x:0px; --s:0px; --chrome:calc(284px + var(--x) + var(--s)); }
+  #game { --x:0px; --s:0px; --chrome:calc(300px + var(--x) + var(--s)); }
   #game[data-mode="mine"], #game[data-mode="fire"], #game[data-mode="blocks"] { --x:54px; }
   #game[data-mode="earthquake"] { --x:52px; }
   #game[data-board="super"] { --s:72px; }
@@ -482,7 +481,6 @@ body.ingame .cast-name { font-size:10px; }
   body.ingame .cast-name { font-size:12px; }
   .boardwrap { max-width:min(100%, calc(100dvh - 90px), 480px); }
 }
-@media (min-width:768px) and (min-height:760px) { #info { display:block; min-height:0; } }
 /* Publicidad: la franja inferior solo si sobra altura; las laterales no ocupan lugar */
 @media (max-height:699px) { body.has-ads .ad-bottom { display:none !important; } }
 @media (min-height:900px) and (max-width:1599px) { body.has-ads.ingame { padding-bottom:70px; } body.has-ads.ingame .ad-bottom { display:flex; } }
@@ -500,3 +498,12 @@ body.ingame .cast-name { font-size:10px; }
   body:not(.ingame) h1 { margin-bottom:8px; font-size:24px; }
   body:not(.ingame) { padding:10px; }
 }
+
+/* ---------- "?" con las reglas y marcador ---------- */
+#modeBadge { position:relative; }
+#helpBtn { position:absolute; top:50%; right:8px; transform:translateY(-50%); width:26px; height:26px; min-width:0; padding:0; border-radius:50%; font-size:14px; font-weight:800; line-height:1; background:var(--panel); color:var(--mute); border:var(--cell-border); cursor:pointer; opacity:.85; }
+#helpBtn:hover { opacity:1; }
+#rules { position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:8; padding:10px 12px; border-radius:12px; background:var(--panel); color:var(--ink); border:var(--panel-border); box-shadow:0 8px 24px rgba(0,0,0,.35); font:400 13px/1.4 system-ui, sans-serif; text-align:left; }
+#rules.hidden { display:none; }
+#tally { order:2; margin:0; text-align:center; font-size:12.5px; color:var(--mute); }
+#tally:empty { display:none; }

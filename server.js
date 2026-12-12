@@ -36,6 +36,15 @@ function makeCode() {
 
 const send = (ws, msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const otherSym = (s) => (s === 'X' ? 'O' : 'X');
+const isOver = (g) => !!(g.winner || g.draw);
+// Marcador de la sesión por persona (anfitrión / invitado), porque al revancha se cambian los lados.
+function settle(room) {
+  const g = room.game;
+  if (room.counted === g || !isOver(g)) return;
+  room.counted = g;
+  if (g.draw) room.tally.draws++;
+  else room.tally[g.winner === room.hostSym ? 'host' : 'guest']++;
+}
 const isOpen = (room) => !room.players.X || !room.players.O;
 
 // ---- Tiempo por turno: lo controla el servidor (el cliente solo muestra la cuenta regresiva) ----
@@ -63,6 +72,7 @@ function armTimer(room) {
 
 // notices: { X: 'texto', O: 'texto' } avisos puntuales para cada jugador
 function broadcast(room, notices = {}) {
+  settle(room);
   for (const sym of ['X', 'O']) {
     send(room.players[sym], {
       type: 'state',
@@ -73,6 +83,7 @@ function broadcast(room, notices = {}) {
       isHost: room.hostSym === sym,
       public: room.public,
       timer: room.timerEnds ? { limit: room.game.timeLimit, remainingMs: Math.max(0, room.timerEnds - Date.now()) } : null,
+      tally: { me: room.tally[room.hostSym === sym ? 'host' : 'guest'], rival: room.tally[room.hostSym === sym ? 'guest' : 'host'], draws: room.tally.draws },
       notice: notices[sym] || null,
     });
   }
@@ -101,6 +112,7 @@ function leaveRoom(ws) {
   room.hostSym = remaining;
   room.game = newGame(room.config);
   room.rematch.clear();
+  room.tally = { host: 0, guest: 0, draws: 0 };   // rival nuevo: marcador en cero
   broadcast(room, { [remaining]: 'RIVAL_LEFT' });
 }
 
@@ -119,7 +131,8 @@ wss.on('connection', (ws) => {
       const game = newGame(cfgFrom(msg));
       const config = { mode: game.mode, size: game.size, time: game.timeLimit };
       const room = { code, config, public: msg.public !== false, hostSym: 'X',
-                     players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null };
+                     players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null,
+                     tally: { host: 0, guest: 0, draws: 0 }, counted: null };
       rooms.set(code, room);
       ws.room = room; ws.symbol = 'X';
       return broadcast(room);
@@ -161,7 +174,14 @@ wss.on('connection', (ws) => {
       if (room.rematch.size === 2) {
         room.game = newGame(room.config);
         room.rematch.clear();
+        // Revancha cambiando de lado: cada uno pasa a jugar con la otra ficha.
+        const { X, O } = room.players;
+        room.players = { X: O, O: X };
+        if (X) X.symbol = 'O';
+        if (O) O.symbol = 'X';
+        room.hostSym = otherSym(room.hostSym);
         armTimer(room);
+        return broadcast(room, { X: 'SWAPPED', O: 'SWAPPED' });
       }
       return broadcast(room);
     }

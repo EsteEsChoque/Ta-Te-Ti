@@ -59,3 +59,8 @@ Uno a cada lado del tablero (en pantallas chicas, arriba en las esquinas). Los P
 
 ## Publicidad
 Se configura en `public/ads.js` (objeto `ADS`): `enabled`, `provider` (`'house'` con anuncios propios o `'adsense'` con `adsenseClient` y `slots`), `rotateMs`. Laterales en pantallas anchas, franja inferior en el resto; discretos (55 % de opacidad), con botón ✕ para ocultarlos en la sesión.
+## Revancha, marcador, sonidos y reglas
+- **Revancha cambiando de lado:** online y contra la máquina, al aceptar la revancha cada uno juega con la otra ficha (el anfitrión sigue siendo anfitrión).
+- **Marcador de la sesión:** victorias / empates / derrotas contra el mismo rival. Se reinicia al entrar un rival nuevo o al volver al menú.
+- **Efectos de sonido:** sintetizados en `audio.js` (objeto `Sfx`); volumen propio en Ajustes.
+- **Botón "?":** en la partida, muestra la regla del modo en una línea (textos `rule.*` en `i18n.js`).

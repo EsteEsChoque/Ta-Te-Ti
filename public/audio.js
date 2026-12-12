@@ -14,10 +14,11 @@
   };
   const PATTERN = [0, 2, 3, 2, 4, 3, 2, 1]; // índices dentro de la escala, un compás = 8 corcheas
 
-  let ctx = null, master = null, filt = null, analyser = null, timer = null;
+  let ctx = null, master = null, filt = null, analyser = null, timer = null, sfxGain = null, noiseBuf = null;
   let nextTime = 0, step = 0, bar = 0;
-  let volume = 0.35, muted = false, styleName = 'dark';
+  let volume = 0.35, muted = false, styleName = 'dark', sfxVol = 0.7;
 
+  const sfxLevel = () => sfxVol * sfxVol * 1.4;
   const gainFor = () => (muted ? 0 : volume * volume * 1.6);
   const eighthSec = () => 60 / STYLES[styleName].bpm / 2;
 
@@ -73,6 +74,49 @@
     }
   }
 
+
+  // ---------- Efectos de sonido (sintetizados, sin archivos) ----------
+  function tone(f, t0, dur, type, peak, f2) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(sfxGain);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function noise(t0, dur, type, f1, peak, f2) {
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuf; fl.type = type;
+    fl.frequency.setValueAtTime(f1, t0);
+    if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(fl); fl.connect(g); g.connect(sfxGain);
+    src.start(t0, Math.random() * 0.5); src.stop(t0 + dur + 0.05);
+  }
+  const arp = (notes, t, gap, type, peak) => notes.forEach((f, i) => tone(f, t + i * gap, 0.22, type, peak));
+  const SFX = {
+    placeX: (t) => tone(620, t, 0.09, 'triangle', 0.5, 420),
+    placeO: (t) => tone(440, t, 0.11, 'sine', 0.55, 300),
+    block: (t) => { tone(140, t, 0.18, 'square', 0.3, 50); noise(t, 0.12, 'lowpass', 400, 0.4); },
+    explosion: (t) => { noise(t, 0.6, 'lowpass', 1800, 0.9, 120); tone(90, t, 0.4, 'sawtooth', 0.5, 35); },
+    ignite: (t) => { for (let i = 0; i < 8; i++) noise(t + i * 0.06, 0.05, 'highpass', 3000, 0.12 + Math.random() * 0.25); },
+    burned: (t) => { noise(t, 0.35, 'lowpass', 900, 0.5, 200); tone(200, t, 0.25, 'triangle', 0.3, 90); },
+    quake: (t) => { tone(55, t, 0.7, 'sawtooth', 0.6, 38); noise(t, 0.7, 'lowpass', 200, 0.8); },
+    win: (t) => arp([523, 659, 784, 1047], t, 0.11, 'triangle', 0.5),
+    lose: (t) => arp([392, 330, 262], t, 0.16, 'sine', 0.45),
+    draw: (t) => arp([392, 349], t, 0.15, 'sine', 0.4),
+  };
+
   function start() {
     try {
       if (!ctx) {
@@ -92,6 +136,9 @@
         comp.ratio.value = 6;
         comp.attack.value = 0.005;
         comp.release.value = 0.2;
+        sfxGain = ctx.createGain();
+        sfxGain.gain.value = sfxLevel();
+        sfxGain.connect(comp);
         filt.connect(master);
         master.connect(comp);
         comp.connect(analyser);
@@ -111,6 +158,17 @@
     if (document.hidden) ctx.suspend();
     else resumeCtx();
   });
+
+  window.Sfx = {
+    play(name, delay = 0) {
+      if (!SFX[name] || sfxVol <= 0) return;
+      if (!ctx) start();
+      if (!ctx || !sfxGain) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      try { SFX[name](ctx.currentTime + 0.01 + delay); } catch { /* sin audio */ }
+    },
+    setVolume(v) { sfxVol = Math.min(1, Math.max(0, v)); if (sfxGain) sfxGain.gain.setTargetAtTime(sfxLevel(), ctx.currentTime, 0.03); },
+  };
 
   window.Music = {
     start,

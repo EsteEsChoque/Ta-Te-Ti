@@ -48,12 +48,14 @@ function settle(room) {
 const isOpen = (room) => !room.players.X || !room.players.O;
 
 // ---- Tiempo por turno: lo controla el servidor (el cliente solo muestra la cuenta regresiva) ----
+const COUNTDOWN_MS = 3200; // cuenta regresiva 3-2-1-OX antes de la primera jugada de una partida con tiempo
 const GRACE_MS = 300; // margen por la latencia de red, sobre todo con 1 s por turno
 
 function clearTimer(room) {
   clearTimeout(room.timer);
   room.timer = null;
   room.timerEnds = null;
+  room.startAt = null;
 }
 
 function armTimer(room) {
@@ -61,13 +63,15 @@ function armTimer(room) {
   const g = room.game;
   if (!g.timeLimit || g.winner || g.draw || !room.players.X || !room.players.O) return;
   const ms = g.timeLimit * 1000;
-  room.timerEnds = Date.now() + ms;
+  const delay = g.lastMove == null ? COUNTDOWN_MS : 0;   // partida recién empezada: primero la cuenta regresiva
+  room.startAt = delay ? Date.now() + delay : null;
+  room.timerEnds = Date.now() + delay + ms;
   room.timer = setTimeout(() => {
     room.timer = null;
     if (!playTimeout(room.game).ok) return;
     armTimer(room);
     broadcast(room);
-  }, ms + GRACE_MS);
+  }, delay + ms + GRACE_MS);
 }
 
 // notices: { X: 'texto', O: 'texto' } avisos puntuales para cada jugador
@@ -82,7 +86,7 @@ function broadcast(room, notices = {}) {
       opponentConnected: !!room.players[otherSym(sym)],
       isHost: room.hostSym === sym,
       public: room.public,
-      timer: room.timerEnds ? { limit: room.game.timeLimit, remainingMs: Math.max(0, room.timerEnds - Date.now()) } : null,
+      timer: room.timerEnds ? { limit: room.game.timeLimit, remainingMs: Math.max(0, room.timerEnds - Date.now()), startsInMs: Math.max(0, (room.startAt || 0) - Date.now()) } : null,
       tally: { me: room.tally[room.hostSym === sym ? 'host' : 'guest'], rival: room.tally[room.hostSym === sym ? 'guest' : 'host'], draws: room.tally.draws },
       notice: notices[sym] || null,
     });
@@ -131,7 +135,7 @@ wss.on('connection', (ws) => {
       const game = newGame(cfgFrom(msg));
       const config = { mode: game.mode, size: game.size, time: game.timeLimit };
       const room = { code, config, public: msg.public !== false, hostSym: 'X',
-                     players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null,
+                     players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null, startAt: null,
                      tally: { host: 0, guest: 0, draws: 0 }, counted: null };
       rooms.set(code, room);
       ws.room = room; ws.symbol = 'X';
@@ -154,6 +158,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'move') {
       if (!room.players.X || !room.players.O) return send(ws, { type: 'error', error: 'WAIT_OPPONENT' });
+      if (room.startAt && Date.now() < room.startAt) return send(ws, { type: 'error', error: 'NOT_STARTED' });
       const r = play(room.game, ws.symbol, msg);
       if (!r.ok) return send(ws, { type: 'error', error: r.error });
       armTimer(room);
@@ -162,6 +167,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'shift') {
       if (!room.players.X || !room.players.O) return send(ws, { type: 'error', error: 'WAIT_OPPONENT' });
+      if (room.startAt && Date.now() < room.startAt) return send(ws, { type: 'error', error: 'NOT_STARTED' });
       const r = shiftBoard(room.game, ws.symbol, msg.dir);
       if (!r.ok) return send(ws, { type: 'error', error: r.error });
       armTimer(room);

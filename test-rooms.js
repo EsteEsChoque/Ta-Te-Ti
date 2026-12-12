@@ -69,9 +69,11 @@ setTimeout(async () => {
   assert.strictEqual(last(a, 'state').timer, null);                  // sin rival todavía: el reloj no corre
   tx(c, { type: 'join', code: tcode }); await wait();
   let ts = last(a, 'state');
-  assert.ok(ts.timer && ts.timer.limit === 1 && ts.timer.remainingMs > 700 && ts.timer.remainingMs <= 1000, JSON.stringify(ts.timer));
+  assert.ok(ts.timer && ts.timer.limit === 1 && ts.timer.startsInMs > 2500 && ts.timer.remainingMs > 3700 && ts.timer.remainingMs <= 4200, JSON.stringify(ts.timer));   // 3,2,1,OX y después 1 s
+  tx(a, { type: 'move', index: 0 }); await wait();
+  assert.strictEqual(last(a, 'error').error, 'NOT_STARTED', 'no se juega durante la cuenta regresiva');
   tx(viewer, { type: 'list' }); await wait();
-  await wait(1500);                                                   // X no juega: se acaba el tiempo
+  await wait(3200 + 1500);                                            // cuenta regresiva y luego X no juega: se acaba el tiempo
   ts = last(a, 'state');
   assert.strictEqual(ts.game.board.filter(x => x === 'X').length, 1, 'jugada automática de X');
   assert.strictEqual(ts.game.timedOut, 'X'); assert.strictEqual(ts.game.turn, 'O');

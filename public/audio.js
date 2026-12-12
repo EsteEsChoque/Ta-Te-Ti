@@ -120,6 +120,8 @@
     win: (t) => arp([523, 659, 784, 1047], t, 0.11, 'triangle', 0.5),
     lose: (t) => arp([392, 330, 262], t, 0.16, 'sine', 0.45),
     draw: (t) => arp([392, 349], t, 0.15, 'sine', 0.4),
+    tick: (t) => tone(660, t, 0.14, 'sine', 0.45),
+    go: (t) => arp([784, 988, 1319], t, 0.07, 'triangle', 0.5),
   };
 
   function start() {

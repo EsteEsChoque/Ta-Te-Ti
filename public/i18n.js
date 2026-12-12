@@ -157,6 +157,7 @@
     'err.MINE_SAME_CELL': ['La mina y la pieza no pueden ir en la misma casilla', 'The mine and the piece cannot go in the same cell', 'A mina e a peça não podem ficar na mesma casa', 'La mine et le pion ne peuvent pas être sur la même case'],
     'err.FIRE_COOLDOWN': ['El fuego todavía se está recargando', 'Fire is still recharging', 'O fogo ainda está recarregando', 'Le feu recharge encore'],
     'err.FIRE_INVALID': ['Elegí una ficha del rival que no esté ya en llamas', 'Pick a rival piece that is not already burning', 'Escolha uma peça do rival que ainda não esteja em chamas', 'Choisissez un pion adverse qui ne brûle pas déjà'],
+    'err.NOT_STARTED': ['¡Esperá a que termine la cuenta regresiva!', 'Wait for the countdown to finish!', 'Espere a contagem regressiva terminar!', 'Attendez la fin du compte à rebours !'],
     'err.INVALID_DIR': ['Dirección inválida', 'Invalid direction', 'Direção inválida', 'Direction invalide'],
     'err.SHIFT_UNAVAILABLE': ['Este modo no permite patear la mesa', 'This mode has no table kicking', 'Este modo não permite chutar a mesa', 'Ce mode ne permet pas de secouer la table'],
     'err.SHIFT_ALREADY_USED': ['Ya pateaste la mesa en este turno', 'You already kicked the table this turn', 'Você já chutou a mesa neste turno', 'Vous avez déjà secoué la table ce tour'],

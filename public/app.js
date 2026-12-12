@@ -183,7 +183,7 @@ function handle(m) {
     return;
   }
   if (m.type === 'rooms') { roomsCache = m.rooms; return renderRooms(m.rooms); }
-  if (m.type === 'state') { inRoom = true; stopListing(); render(m); }
+  if (m.type === 'state') { inRoom = true; stopListing(); m.recvAt = performance.now(); render(m); }
 }
 
 // ---------- Lista de salas abiertas ----------
@@ -215,6 +215,10 @@ function joinRoom(code) { local = false; aiMode = false; withSocket(() => sendMs
 
 // ---------- Tiempo por turno ----------
 let deadline = null, timerLimit = 0;
+// Cuenta regresiva 3-2-1-OX al empezar una partida con tiempo (el servidor usa la misma duración).
+const COUNT_MS = 3200;
+let startAt = 0, cdShown = '';          // startAt: instante (performance.now) en que termina; 0 = sin cuenta
+const counting = () => startAt > performance.now();
 function setDeadline(ms, limit) {
   deadline = ms == null ? null : performance.now() + ms;
   timerLimit = limit || 0;
@@ -227,13 +231,28 @@ function updateTimer() {
   box.classList.remove('hidden');
   if (deadline == null || !timerLimit) { box.style.visibility = 'hidden'; return; }
   box.style.visibility = 'visible';
-  const rem = Math.max(0, deadline - performance.now());
+  const rem = Math.min(timerLimit * 1000, Math.max(0, deadline - performance.now()));   // durante la cuenta se ve el tiempo completo
   $('timerBar').style.width = Math.min(100, (rem / (timerLimit * 1000)) * 100) + '%';
   $('timerText').textContent = `⏱ ${(rem / 1000).toFixed(1)}s`;
   box.classList.toggle('low', rem <= timerLimit * 340);
 }
+function updateCountdown() {
+  const box = $('countdown'), r = startAt - performance.now();
+  if (r <= 0 || $('game').classList.contains('hidden')) {
+    if (cdShown) { cdShown = ''; box.classList.add('hidden'); if (last && !$('game').classList.contains('hidden')) rerender(); }
+    return;
+  }
+  const step = r > 2400 ? '3' : r > 1600 ? '2' : r > 800 ? '1' : 'OX';
+  if (step === cdShown) return;
+  cdShown = step;
+  box.innerHTML = step === 'OX' ? '<span class="o">O</span><span class="x">X</span>' : step;
+  box.classList.toggle('ox', step === 'OX');
+  box.classList.remove('hidden', 'pop'); void box.offsetWidth; box.classList.add('pop');
+  Sfx.play(step === 'OX' ? 'go' : 'tick');
+}
 setInterval(() => {
   updateTimer();
+  updateCountdown();
   if (local && deadline != null && performance.now() >= deadline) localTimeout();
 }, 50);
 
@@ -251,9 +270,10 @@ const isAiTurn = () => !!(local && aiMode && lg && !lg.winner && !lg.draw && lg.
 // Cuánto se "piensa" la máquina (ms). Con tiempo por turno: (límite - 1) s, o sea 0 con 1 s, 1 s con 2 s, 2 s con 3 s…
 // Sin tiempo: al azar entre 1 y 2 s, y a medida que avanza la partida tarda un poco más.
 function aiDelay() {
-  if (lg.timeLimit) return (lg.timeLimit - 1) * 1000;
+  const wait = Math.max(0, startAt - performance.now());   // si sigue la cuenta regresiva, espera a que termine
+  if (lg.timeLimit) return wait + (lg.timeLimit - 1) * 1000;
   const grow = Math.min(2, Math.max(0, aiPly - 3) * 0.2);
-  return Math.round((1 + Math.random() + grow) * 10) * 100;
+  return wait + Math.round((1 + Math.random() + grow) * 10) * 100;
 }
 
 // El cálculo corre en un Worker (si el navegador lo permite) para no frenar el audio.
@@ -294,6 +314,7 @@ function scheduleAiMove() {
 function initLocalGame(config) {
   lg = Game.newGame(config);
   aiPly = 0;
+  startAt = lg.timeLimit ? performance.now() + COUNT_MS : 0;
   localCfg = { mode: lg.mode, size: lg.size, boardType: lg.isSuper ? 'super' : 'grid', time: lg.timeLimit };
   clearAction();
   builtKey = null;
@@ -302,6 +323,7 @@ function initLocalGame(config) {
 
 function act(msg) {
   if (!local) return sendMsg(msg);
+  if ((msg.type === 'move' || msg.type === 'shift') && counting()) return;
   if (msg.type === 'move') {
     if (isAiTurn()) return;
     const r = Game.play(lg, lg.turn, msg);
@@ -320,7 +342,7 @@ function act(msg) {
 }
 function afterLocalMove() {
   clearAiTimer();
-  if (lg.timeLimit && !lg.winner && !lg.draw && !isAiTurn()) setDeadline(lg.timeLimit * 1000, lg.timeLimit);
+  if (lg.timeLimit && !lg.winner && !lg.draw && !isAiTurn()) setDeadline(Math.max(0, startAt - performance.now()) + lg.timeLimit * 1000, lg.timeLimit);
   else setDeadline(null, 0);
   renderLocal();
   scheduleAiMove();
@@ -356,7 +378,7 @@ function tryLeave() {
 }
 function leaveGame() {
   closeSocket();
-  local = false; aiMode = false; lg = null; last = null; builtKey = null; sfxPrev = null; Music.setPace(0);
+  local = false; aiMode = false; lg = null; last = null; builtKey = null; sfxPrev = null; Music.setPace(0); startAt = 0;
   tally = { me: 0, rival: 0, draws: 0 }; tallyGame = null;
   clearAction(); setDeadline(null, 0);
   if (window.Stage) Stage.reset();
@@ -515,11 +537,12 @@ function render(state) {
   const sup = isSuperGame(game);
   const gSize = gridSizeOf(game);
   you = state.you;
+  if (!local) startAt = state.timer && state.timer.startsInMs > 0 ? (state.recvAt || performance.now()) + state.timer.startsInMs : 0;
   Music.setPace(game.timeLimit);
   sfxCue(game);
   const over = !!(game.winner || game.draw);
   const aiThinking = isAiTurn();
-  const myTurn = opponentConnected && !over && !aiThinking && game.turn === you;
+  const myTurn = opponentConnected && !over && !aiThinking && !counting() && game.turn === you;
 
   const cdEl = $('mineCooldown');
   if (cdEl) {
@@ -532,7 +555,10 @@ function render(state) {
   }
 
   show('game');
-  if (!local) setDeadline(state.timer ? state.timer.remainingMs : null, state.timer ? state.timer.limit : 0);
+  if (!local) {
+    const age = performance.now() - (state.recvAt || performance.now());
+    setDeadline(state.timer ? state.timer.remainingMs - age : null, state.timer ? state.timer.limit : 0);
+  }
   $('codeLabel').textContent = local ? (aiMode ? t('room.ai') : t('room.local')) : t('room.label');
   $('codeText').textContent = local ? '' : code;
   $('codeExtra').textContent = local ? '' : `· ${t(state.public ? 'room.open' : 'room.private')}${state.isHost ? ' · ' + t('room.host') : ''}`;

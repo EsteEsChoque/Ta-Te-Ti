@@ -11,7 +11,8 @@
 
   const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const FACES = [['idle', 5], ['obvious', 2], ['confused', 2]];
-  const BUBBLE = { obvious: 'spray.r1', confused: 'spray.r2', win: 'spray.win', lose: 'spray.lose' };
+  // Frases de los globos: say.<tipo>.<n>. Cada expresión usa su grupo; 'think' sale a veces con la cara tranquila.
+  const POOL = { obvious: 6, confused: 6, think: 6, win: 5, lose: 5 };
   const rand = (a, b) => a + Math.random() * (b - a);
   const tr = (k) => (window.I18N ? I18N.t(k) : k);
 
@@ -21,23 +22,31 @@
       side, dir: side === 'self' ? 1 : -1,
       root, hit: root.querySelector('.cast-hit'), move: root.querySelector('.cast-move'),
       holder: $('sprite' + id), bubble: $('spray' + id),
-      expr: null, active: false, ended: null, loop: null,
+      expr: null, active: false, ended: null, loop: null, say: null, lastN: {},
     };
   }
   const S = { self: mk('self', 'Self'), rival: mk('rival', 'Rival') };
   const both = [S.self, S.rival];
   let prev = null, token = 0;
 
+  // Elige una frase al azar del grupo, sin repetir la anterior.
+  function pickSay(s, kind) {
+    let n;
+    do { n = 1 + Math.floor(Math.random() * POOL[kind]); } while (n === s.lastN[kind] && POOL[kind] > 1);
+    s.lastN[kind] = n;
+    return { kind, n };
+  }
+
   function syncBubble(s) {
-    const key = BUBBLE[s.expr];
-    const text = key ? tr(key) : '';
+    const text = s.say ? tr(`say.${s.say.kind}.${s.say.n}`) : '';
     if (s.bubble.textContent !== text) s.bubble.textContent = text;
     s.bubble.classList.toggle('show', !!text);
   }
 
-  function setExpr(s, expr) {
+  function setExpr(s, expr, think) {
     if (s.expr !== expr) {
       s.expr = expr;
+      s.say = POOL[expr] ? pickSay(s, expr) : think ? pickSay(s, 'think') : null;
       if (window.Sprites) s.holder.innerHTML = Sprites.getSprite(null, s.side, expr);
       s.root.dataset.expr = expr;
     }
@@ -158,7 +167,7 @@
     } else if (over) {
       refreshText();
     } else if (hasNewMove) {
-      both.forEach((s) => setExpr(s, pickFace(s.expr)));
+      both.forEach((s) => { const f = pickFace(s.expr); setExpr(s, f, f === 'idle' && Math.random() < 0.5); });
     }
 
     prev = { sig, moveKey, turn: g.turn, over };

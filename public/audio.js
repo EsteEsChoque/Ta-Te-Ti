@@ -20,7 +20,11 @@
 
   const sfxLevel = () => sfxVol * sfxVol * 1.4;
   const gainFor = () => (muted ? 0 : volume * volume * 1.6);
-  const eighthSec = () => 60 / STYLES[styleName].bpm / 2;
+  // Ritmo según el tiempo por turno: sin límite = tempo normal; cuanto menos tiempo, más BPM se suman (1 s = el más rápido).
+  const PACE_BPM = { 5: 10, 4: 20, 3: 32, 2: 46, 1: 62 };
+  let pace = 0, curBpm = null;
+  const targetBpm = () => STYLES[styleName].bpm + (PACE_BPM[pace] || 0);
+  const eighthSec = () => 60 / (curBpm == null ? targetBpm() : curBpm) / 2;
 
   function applyGain() {
     if (master && ctx) master.gain.setTargetAtTime(gainFor(), ctx.currentTime, 0.05);
@@ -66,6 +70,7 @@
 
   function tick() {
     if (!ctx || ctx.state !== 'running') return;
+    curBpm = (curBpm == null ? targetBpm() : curBpm) + (targetBpm() - (curBpm == null ? targetBpm() : curBpm)) * 0.08;   // cambia de a poco, sin saltos
     const spb = eighthSec();
     while (nextTime < ctx.currentTime + 1.2) {   // margen amplio: si la página se ocupa un momento, la música sigue
       schedule(step, nextTime);
@@ -174,6 +179,7 @@
     start,
     setVolume(v) { volume = Math.min(1, Math.max(0, v)); applyGain(); },
     setMuted(m) { muted = !!m; applyGain(); },
+    setPace(limitSeconds) { pace = Number(limitSeconds) || 0; },
     setStyle(name) {
       if (!STYLES[name]) return;
       styleName = name;
@@ -189,7 +195,7 @@
         for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
         rms = Math.sqrt(sum / buf.length);
       }
-      return { state: ctx ? ctx.state : 'none', gain: master ? master.gain.value : null, target: gainFor(), style: styleName, rms };
+      return { state: ctx ? ctx.state : 'none', gain: master ? master.gain.value : null, target: gainFor(), style: styleName, rms, bpm: curBpm };
     },
   };
 })();

@@ -356,7 +356,7 @@ function tryLeave() {
 }
 function leaveGame() {
   closeSocket();
-  local = false; aiMode = false; lg = null; last = null; builtKey = null; sfxPrev = null;
+  local = false; aiMode = false; lg = null; last = null; builtKey = null; sfxPrev = null; Music.setPace(0);
   tally = { me: 0, rival: 0, draws: 0 }; tallyGame = null;
   clearAction(); setDeadline(null, 0);
   if (window.Stage) Stage.reset();
@@ -515,6 +515,7 @@ function render(state) {
   const sup = isSuperGame(game);
   const gSize = gridSizeOf(game);
   you = state.you;
+  Music.setPace(game.timeLimit);
   sfxCue(game);
   const over = !!(game.winner || game.draw);
   const aiThinking = isAiTurn();

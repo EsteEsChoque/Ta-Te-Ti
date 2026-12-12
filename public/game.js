@@ -9,6 +9,7 @@
 //   fire       : cada 5 turnos propios podés prender fuego una ficha rival (junto a tu jugada): a los 2 turnos se quema y desaparece.
 //   earthquake : patear la mesa — a partir de la 2.ª jugada (y cada 3 jugadas), se habilita desplazar todo el tablero;
 //                si lo desplazás en tu turno, entra en enfriamiento por 3 turnos tuyos. Lo que sale desaparece.
+//                En super tateti, los subtableros ya resueltos no se mueven y lo que cae en ellos desaparece.
 //
 // Tableros: 3x3, 4x4, 5x5 o 'super' (9 subtableros de 3x3, combinable con cualquiera de los modos anteriores).
 //
@@ -103,6 +104,13 @@ function shiftPos(g, p, dir) {
   const [r, c] = toRC(g, p), [dr, dc] = DIR_DELTA[dir], n = sideOf(g);
   const nr = r + dr, nc = c + dc;
   return nr < 0 || nr >= n || nc < 0 || nc >= n ? null : fromRC(g, nr, nc);
+}
+// Destino al patear la mesa. En super tateti los subtableros ya resueltos (ganados o empatados) no se mueven,
+// y lo que intenta entrar en uno de ellos desaparece (destino null).
+function shiftDest(g, p, dir) {
+  if (g.isSuper && g.subWinner[p.board]) return p;
+  const d = shiftPos(g, p, dir);
+  return d !== null && g.isSuper && g.subWinner[d.board] ? null : d;
 }
 // Todas las posiciones, en orden de fila/columna (invertido si el desplazamiento va hacia abajo/derecha).
 function allPositions(g, dir) {
@@ -278,7 +286,7 @@ function shiftEntities(game, dir) {
   if (game.blocks) {
     game.blocks = game.blocks
       .map((blk) => {
-        const dest = shiftPos(game, game.isSuper ? blk : blk.index, dir);
+        const dest = shiftDest(game, game.isSuper ? blk : blk.index, dir);
         return dest === null ? null : { ...blk, ...asObj(dest) };
       })
       .filter(Boolean);
@@ -286,7 +294,7 @@ function shiftEntities(game, dir) {
   if (game.burning) {
     game.burning = game.burning
       .map((f) => {
-        const dest = shiftPos(game, game.isSuper ? f : f.index, dir);
+        const dest = shiftDest(game, game.isSuper ? f : f.index, dir);
         return dest === null ? null : { ...f, ...asObj(dest) };
       })
       .filter(Boolean);
@@ -295,14 +303,14 @@ function shiftEntities(game, dir) {
     for (const sym of ['X', 'O']) {
       const m = game.mines[sym];
       if (m == null) continue;
-      const dest = shiftPos(game, m, dir);
+      const dest = shiftDest(game, m, dir);
       game.mines[sym] = (dest !== null && !getCell(game, dest)) ? dest : null;
     }
   }
   if (game.order) {
     for (const sym of ['X', 'O']) {
       game.order[sym] = game.order[sym]
-        .map((p) => shiftPos(game, p, dir))
+        .map((p) => shiftDest(game, p, dir))
         .filter((dest) => dest !== null && getCell(game, dest) === sym);
     }
   }
@@ -318,7 +326,7 @@ function applyShift(game, dir, symbol = null) {
   for (const pos of allPositions(game, dir)) {
     const val = getCell(game, pos);
     if (!val) continue;
-    const dest = shiftPos(game, pos, dir);
+    const dest = shiftDest(game, pos, dir);
     if (dest === null) lost.push({ ...asObj(pos), symbol: val });
     else setCell(next, dest, val);
   }

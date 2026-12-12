@@ -551,7 +551,7 @@ function render(state) {
 
   $('modeName').textContent = sup ? `${modeName('super')} · ${modeName(game.mode)}` : modeName(game.mode);
   $('modeMeta').textContent = metaText(game);
-  $('rules').textContent = modeDesc(game.mode, gSize) + (sup ? ' ' + t('rule.super') : '') + (local && !aiMode && game.mode === 'mine' ? ' ' + t('mine.localNote') : '');
+  $('rules').textContent = modeDesc(game.mode, gSize) + (sup ? ' ' + t('rule.super') + (game.mode === 'earthquake' ? ' ' + t('rule.quakeSuper') : '') : '') + (local && !aiMode && game.mode === 'mine' ? ' ' + t('mine.localNote') : '');
   $('helpBtn').setAttribute('aria-label', t('rules.title'));
   const tl = state.tally, total = tl ? tl.me + tl.rival + tl.draws : 0;
   const [n1, n2] = local && !aiMode ? ['X', 'O'] : [t('tally.you'), t(local ? 'tally.machine' : 'tally.rival')];

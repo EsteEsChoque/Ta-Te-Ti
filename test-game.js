@@ -77,6 +77,18 @@ assert.ok(G.shiftBoard(g, 'X', 'left').ok);
 assert.deepStrictEqual(g.lastEvent.lost, [{ board: 0, index: 0, symbol: 'X' }]);
 assert.strictEqual(g.subs[0][2], 'O', 'cruza del subtablero 1 al 0');
 
+// Super + terremoto: los subtableros ya resueltos no se mueven y lo que cae en ellos desaparece
+g = G.newGame({ mode: 'earthquake', size: 'super' });
+g.shiftReady = { X: true, O: true };
+g.subs[4] = ['X', 'X', 'X', null, 'O', null, null, null, null]; g.subWinner[4] = 'X';   // resuelto: no se mueve
+g.subs[5][0] = 'O';                                                                       // entra al tablero 4 hacia la izquierda: desaparece
+g.subs[3][4] = 'O';                                                                       // sale del tablero 3 hacia el 3-izq: se mueve normal
+assert.ok(G.shiftBoard(g, 'X', 'left').ok);
+assert.deepStrictEqual(g.subs[4], ['X', 'X', 'X', null, 'O', null, null, null, null], 'el tablero ganado queda quieto');
+assert.ok(g.lastEvent.lost.some((l) => l.board === 5 && l.index === 0 && l.symbol === 'O'), 'lo que cae en el tablero ganado se pierde');
+assert.strictEqual(g.subs[3][3], 'O'); assert.strictEqual(g.subs[3][4], null);
+assert.strictEqual(g.subs[5].filter(Boolean).length, 0);
+
 // --- Super tateti: el subtablero lo marca la jugada anterior; gana por línea o por cantidad ---
 g = G.newGame({ size: 'super' });
 assert.ok(g.isSuper && g.active === 4);

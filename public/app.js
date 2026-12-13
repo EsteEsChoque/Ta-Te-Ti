@@ -251,6 +251,7 @@ function handle(m) {
     return;
   }
   if (m.type === 'profile' || m.type === 'leaderboard') return window.Profile && Profile.handle(m);
+  if (m.type === 'chat') return window.Chat && Chat.receive(m);
   if (m.type === 'rooms') { roomsCache = m.rooms; return renderRooms(m.rooms); }
   if (m.type === 'state') {
     inRoom = true; stopListing(); m.recvAt = performance.now();
@@ -663,6 +664,7 @@ function render(state) {
   const dl = !local && typeof state.delta === 'number' ? t('prof.delta', { d: (state.delta > 0 ? '+' : '') + state.delta }) : '';
   $('tally').textContent = [total ? `${n1} ${tl.me} · ${t('tally.draws')} ${tl.draws} · ${n2} ${tl.rival}` : '', dl].filter(Boolean).join(' · ');
   if (window.Profile) Profile.names(local ? null : state);
+  if (window.Chat) Chat.toggle(!local && opponentConnected);
 
   const xs = sup ? game.subWinner.filter(w => w === 'X').length : 0;
   const os = sup ? game.subWinner.filter(w => w === 'O').length : 0;

@@ -7,6 +7,8 @@ const { createStore } = require('./profiles');
 const store = createStore(process.env.DATA_DIR || path.join(__dirname, 'data'));
 
 const PORT = process.env.PORT || 3000;
+const CHAT_IDS = new Set(['gl', 'gj', 'wow', 'oops', 'think', 'rush', 'rematch', 'gg',
+  '😀', '😂', '😎', '😮', '😭', '😡', '👍', '👏', '🔥', '🤔', '🙏', '💀']);
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -239,6 +241,14 @@ wss.on('connection', (ws) => {
 
     const room = ws.room;
     if (!room) return;
+
+    // Chat rápido: solo frases y emojis de una lista fija (no hay texto libre), con límite de ritmo.
+    if (msg.type === 'chat') {
+      if (!CHAT_IDS.has(msg.id)) return;
+      if (Date.now() - (ws.lastChat || 0) < 600) return;
+      ws.lastChat = Date.now();
+      return send(room.players[otherSym(ws.symbol)], { type: 'chat', id: msg.id });
+    }
 
     if (msg.type === 'leave') return leaveRoom(ws);   // salir a propósito: no se reserva el lugar
 

@@ -551,3 +551,16 @@ body.ingame .cast-name { font-size:10px; }
 .profhead input { font:inherit; width:auto; padding:11px 12px; border-radius:var(--btn-radius); border:2px solid var(--line); background:var(--bg); color:var(--ink); }
 [data-theme="paper"] .profhead input { background:#fffdf4; border-color:#2b2b2b; }
 #profHist li, #rankList li { text-align:left; }
+
+/* Chat rápido */
+#chatBtn { padding:0 14px; flex:0 0 auto; font-size:18px; }
+#chatPanel { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); width:min(92vw,380px); z-index:60; padding:10px; border-radius:16px; background:var(--panel,#1f2430); border:2px solid var(--line); box-shadow:0 10px 40px rgba(0,0,0,.5); display:grid; gap:8px; }
+#chatPanel .phr { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+#chatPanel .emo { display:grid; grid-template-columns:repeat(6,1fr); gap:4px; }
+#chatPanel button { padding:7px 6px; font-size:13.5px; }
+#chatPanel .emo button { font-size:22px; padding:3px 0; }
+#chatFeed { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:70; display:grid; gap:6px; justify-items:center; pointer-events:none; width:min(92vw,360px); }
+#chatFeed .msg { display:flex; align-items:center; gap:6px; padding:8px 14px; border-radius:999px; background:rgba(20,24,34,.92); color:#fff; font-weight:600; font-size:15px; box-shadow:0 4px 18px rgba(0,0,0,.4); animation:chatIn .25s ease-out; }
+#chatFeed .msg.big { font-size:30px; padding:4px 16px; }
+#chatFeed .msg.out { opacity:0; transition:opacity .5s; }
+@keyframes chatIn { from { transform:translateY(-8px); opacity:0; } to { transform:none; opacity:1; } }

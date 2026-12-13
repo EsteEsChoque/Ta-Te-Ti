@@ -36,6 +36,16 @@ setTimeout(async () => {
   tx(viewer, { type: 'join', code: pcode }); await wait();
   assert.strictEqual(last(viewer, 'state').you, 'O');
 
+  // Chat rápido: solo ids de la lista, le llega al rival y no a quien lo envía
+  tx(host, { type: 'chat', id: 'gj' }); await wait(700);
+  assert.strictEqual(last(guest, 'chat').id, 'gj'); assert.strictEqual(last(host, 'chat'), undefined);
+  tx(host, { type: 'chat', id: '😎' }); await wait(700);
+  assert.strictEqual(last(guest, 'chat').id, '😎');
+  tx(host, { type: 'chat', id: 'texto libre' }); await wait(700);
+  assert.strictEqual(last(guest, 'chat').id, '😎');                      // ignorado
+  tx(guest, { type: 'chat', id: 'gl' }); tx(guest, { type: 'chat', id: 'gg' }); await wait();
+  assert.strictEqual(last(host, 'chat').id, 'gl');                      // el segundo, seguido, se descarta
+
   // Cambiar partida: no durante la partida; no el invitado; sí el host al terminar
   tx(host, { type: 'reconfig', mode: 'classic', size: 3 }); await wait();
   assert.strictEqual(last(host, 'error').error, 'WAIT_GAME_END');

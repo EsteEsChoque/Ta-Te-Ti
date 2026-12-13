@@ -71,5 +71,8 @@ Se configura en `public/ads.js` (objeto `ADS`): `enabled`, `provider` (`'house'`
 ## Perfiles y ranking
 Cada jugador crea un perfil (nombre de 2 a 14 caracteres, único, y foto: emoji + color o una imagen propia reducida a 64×64). No hay cuentas: el navegador guarda un id y una clave secreta, y el servidor solo guarda el hash de la clave. Los perfiles, el puntaje (Elo, arranca en 1000), el historial (últimas 30) y el ranking se guardan en `data/players.json` (carpeta configurable con `DATA_DIR`). Solo puntúan las partidas online entre dos jugadores con perfil; irse en plena partida cuenta como derrota. **En hostings con disco efímero (Render gratis, etc.) el archivo se pierde al reiniciar**: usá un disco persistente o apuntá `DATA_DIR` a uno. Prueba: `node test-profiles.js`.
 
+## Chat rápido
+En partidas online aparece el botón 💬: 8 frases y 12 emojis predefinidos (sin texto libre, así no hay insultos ni spam), traducidos al idioma de quien los recibe. El servidor solo reenvía ids de una lista fija y limita el ritmo (1 cada 0,6 s). Se puede silenciar al rival desde el mismo panel.
+
 ## Reconexión
 Si un jugador pierde la conexión o cierra/recarga la página en plena partida online, el servidor le reserva el lugar 60 s (`AWAY_MS` en `server.js`) y el rival ve "esperando que vuelva". Al volver (la página lo reintenta sola) retoma la misma partida con un token guardado en esa pestaña. Si usa "Abandonar", el lugar se libera de inmediato.

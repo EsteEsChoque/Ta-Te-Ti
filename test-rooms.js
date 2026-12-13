@@ -1,13 +1,9 @@
 // Salas abiertas, host, cambio de partida y abandono: node test-rooms.js
-const WebSocket = require('ws');
 const assert = require('assert');
-const { spawn } = require('child_process');
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: 3470, AWAY_MS: 900 } });
-const wait = (ms = 80) => new Promise(r => setTimeout(r, ms));
-const mk = () => new Promise(r => { const w = new WebSocket('ws://localhost:3470'); w.msgs = []; w.on('message', d => w.msgs.push(JSON.parse(d))); w.on('open', () => r(w)); });
-const last = (w, type) => [...w.msgs].reverse().find(m => !type || m.type === type);
-const tx = (w, m) => w.send(JSON.stringify(m));
-const bye = (w) => { tx(w, { type: 'leave' }); w.close(); };   // salir a propósito (sin reserva de lugar)
+const H = require('./test-helpers');
+const { wait, last, tx, bye } = H;
+const srv = H.startServer(3470, { AWAY_MS: 900 });
+const mk = () => H.mk(3470);
 
 setTimeout(async () => {
   const host = await mk(), guest = await mk(), viewer = await mk(), late = await mk();

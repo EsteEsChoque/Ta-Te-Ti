@@ -6,26 +6,20 @@
   const panel = $('chatPanel'), feed = $('chatFeed');
 
   function say(text, big, who) {
-    const el = document.createElement('div');
-    el.className = 'msg' + (big ? ' big' : '');
-    if (who) { const w = document.createElement('small'); w.textContent = who; w.style.opacity = '.7'; el.appendChild(w); }
-    el.appendChild(document.createTextNode(text));
-    feed.appendChild(el);
+    const msg = el('div', { class: 'msg' + (big ? ' big' : '') }, who && el('small', { style: { opacity: '.7' } }, who), text);
+    feed.appendChild(msg);
     while (feed.children.length > 3) feed.firstChild.remove();
-    setTimeout(() => el.classList.add('out'), 2600);
-    setTimeout(() => el.remove(), 3200);
+    setTimeout(() => msg.classList.add('out'), 2600);
+    setTimeout(() => msg.remove(), 3200);
   }
   const label = id => EMOJIS.includes(id) ? id : t('chat.' + id);
 
   function build() {
-    panel.innerHTML = '';
-    const ph = document.createElement('div'); ph.className = 'phr';
-    PHRASES.forEach(id => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label(id); b.onclick = () => send(id); ph.appendChild(b); });
-    const em = document.createElement('div'); em.className = 'emo';
-    EMOJIS.forEach(id => { const b = document.createElement('button'); b.type = 'button'; b.textContent = id; b.onclick = () => send(id); em.appendChild(b); });
-    const mu = document.createElement('button'); mu.type = 'button'; mu.textContent = t(muted ? 'chat.unmute' : 'chat.mute');
-    mu.onclick = () => { muted = !muted; store.set('chatMuted', muted); build(); };
-    panel.append(ph, em, mu);
+    const btn = id => el('button', { type: 'button', onclick: () => send(id) }, label(id));
+    fill(panel,
+      el('div', { class: 'phr' }, PHRASES.map(btn)),
+      el('div', { class: 'emo' }, EMOJIS.map(btn)),
+      el('button', { type: 'button', onclick: () => { muted = !muted; store.set('chatMuted', muted); build(); } }, t(muted ? 'chat.unmute' : 'chat.mute')));
   }
   function send(id) {
     sendMsg({ type: 'chat', id });

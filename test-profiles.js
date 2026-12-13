@@ -1,16 +1,12 @@
 // Perfiles, ranking, historial y persistencia: node test-profiles.js
-const WebSocket = require('ws');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const H = require('./test-helpers');
+const { wait, mk, last, tx } = H;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tateti-'));
-const wait = (ms = 80) => new Promise(r => setTimeout(r, ms));
-const start = (port) => spawn('node', ['server.js'], { env: { ...process.env, PORT: port, DATA_DIR: dir, AWAY_MS: 900 } });
-const mk = (port) => new Promise(r => { const w = new WebSocket('ws://localhost:' + port); w.msgs = []; w.on('message', d => w.msgs.push(JSON.parse(d))); w.on('open', () => r(w)); });
-const last = (w, type) => [...w.msgs].reverse().find(m => !type || m.type === type);
-const tx = (w, m) => w.send(JSON.stringify(m));
+const start = (port) => H.startServer(port, { DATA_DIR: dir, AWAY_MS: 900 });
 const A = { pid: 'a1'.repeat(8), key: 'secretkeyAAAAAAAAAAAA' }, B = { pid: 'b2'.repeat(8), key: 'secretkeyBBBBBBBBBBBB' };
 const png = 'data:image/png;base64,iVBORw0KGgo=';
 

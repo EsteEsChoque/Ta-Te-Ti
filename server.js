@@ -12,7 +12,7 @@ const CHAT_IDS = new Set(['gl', 'gj', 'wow', 'oops', 'think', 'rush', 'rematch',
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json',
 };
 
 const server = http.createServer((req, res) => {
@@ -21,7 +21,9 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('No encontrado'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    const h = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' };
+    if (path.basename(file) === 'sw.js') h['Cache-Control'] = 'no-cache';
+    res.writeHead(200, h);
     res.end(data);
   });
 });
@@ -39,6 +41,9 @@ function makeCode() {
 }
 
 const send = (ws, msg) => ws && ws.readyState === 1 && ws.send(JSON.stringify(msg));
+const fail = (ws, error) => send(ws, { type: 'error', error });
+const SYMS = ['X', 'O'];
+const pubOf = (pid) => (pid ? store.pub(store.byPid(pid)) : null);   // perfil público de un jugador (o null si es invitado)
 const otherSym = (s) => (s === 'X' ? 'O' : 'X');
 const isOver = (g) => !!(g.winner || g.draw);
 // Marcador de la sesión por persona (anfitrión / invitado), porque al revancha se cambian los lados.
@@ -93,7 +98,7 @@ function armTimer(room) {
 // notices: { X: 'texto', O: 'texto' } avisos puntuales para cada jugador
 function broadcast(room, notices = {}) {
   settle(room);
-  for (const sym of ['X', 'O']) {
+  for (const sym of SYMS) {
     send(room.players[sym], {
       type: 'state',
       you: sym,
@@ -102,8 +107,8 @@ function broadcast(room, notices = {}) {
       opponentConnected: !!room.players[otherSym(sym)],
       awayMs: room.away[otherSym(sym)] ? Math.max(0, room.away[otherSym(sym)].endsAt - Date.now()) : 0,
       token: room.tokens[sym],
-      me: room.pids[sym] ? store.pub(store.byPid(room.pids[sym])) : null,
-      rival: room.pids[otherSym(sym)] ? store.pub(store.byPid(room.pids[otherSym(sym)])) : null,
+      me: pubOf(room.pids[sym]),
+      rival: pubOf(room.pids[otherSym(sym)]),
       delta: room.deltaGame === room.game && room.delta ? room.delta[sym] : null,
       isHost: room.hostSym === sym,
       public: room.public,
@@ -186,16 +191,16 @@ wss.on('connection', (ws) => {
       return send(ws, { type: 'profile', profile: p ? store.own(p) : null, rank: p ? store.rankOf(msg.pid) : null });
     }
     if (msg.type === 'saveProfile') {
-      if (Date.now() - (ws.lastSave || 0) < 800) return send(ws, { type: 'error', error: 'TOO_FAST' });
+      if (Date.now() - (ws.lastSave || 0) < 800) return fail(ws, 'TOO_FAST');
       ws.lastSave = Date.now();
       const r = store.save(msg.pid, msg.key, msg.name, msg.avatar);
-      if (!r.ok) return send(ws, { type: 'error', error: r.error });
+      if (!r.ok) return fail(ws, r.error);
       ws.pid = msg.pid;
       if (ws.room && ws.room.pids[ws.symbol] === null) ws.room.pids[ws.symbol] = ws.pid;
       if (ws.room) broadcast(ws.room);
       return send(ws, { type: 'profile', profile: store.own(r.profile), rank: store.rankOf(msg.pid), saved: true });
     }
-    if (msg.type === 'leaderboard') return send(ws, { type: 'leaderboard', top: store.leaderboard(20), rank: ws.pid ? store.rankOf(ws.pid) : null, me: ws.pid ? store.pub(store.byPid(ws.pid)) : null });
+    if (msg.type === 'leaderboard') return send(ws, { type: 'leaderboard', top: store.leaderboard(20), rank: ws.pid ? store.rankOf(ws.pid) : null, me: pubOf(ws.pid) });
 
     if (msg.type === 'create' && !ws.room) {
       const code = makeCode();
@@ -214,8 +219,8 @@ wss.on('connection', (ws) => {
     // Volver a la partida tras una desconexión, con el código y el token guardados por el cliente.
     if (msg.type === 'resume' && !ws.room) {
       const room = rooms.get(String(msg.code || '').replace(/\s/g, '').toUpperCase());
-      const sym = room && msg.token && ['X', 'O'].find((x) => room.tokens[x] === msg.token);
-      if (!sym) return send(ws, { type: 'error', error: 'RESUME_FAILED' });
+      const sym = room && msg.token && SYMS.find((x) => room.tokens[x] === msg.token);
+      if (!sym) return fail(ws, 'RESUME_FAILED');
       const old = room.players[sym];
       if (old && old !== ws) { old.room = null; old.symbol = null; old.close(); }   // la misma sesión abierta en otro lado
       if (room.away[sym]) { clearTimeout(room.away[sym].timer); room.away[sym] = null; }
@@ -228,8 +233,8 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'join' && !ws.room) {
       const room = rooms.get(String(msg.code || '').replace(/\s/g, '').toUpperCase());
-      if (!room) return send(ws, { type: 'error', error: 'ROOM_NOT_FOUND' });
-      if (!isOpen(room)) return send(ws, { type: 'error', error: 'ROOM_FULL' });
+      if (!room) return fail(ws, 'ROOM_NOT_FOUND');
+      if (!isOpen(room)) return fail(ws, 'ROOM_FULL');
       const free = slotFree(room, 'X') ? 'X' : 'O';
       room.players[free] = ws;
       room.tokens[free] = makeToken();
@@ -253,19 +258,19 @@ wss.on('connection', (ws) => {
     if (msg.type === 'leave') return leaveRoom(ws);   // salir a propósito: no se reserva el lugar
 
     if (msg.type === 'move') {
-      if (!room.players.X || !room.players.O) return send(ws, { type: 'error', error: 'WAIT_OPPONENT' });
-      if (room.startAt && Date.now() < room.startAt) return send(ws, { type: 'error', error: 'NOT_STARTED' });
+      if (!room.players.X || !room.players.O) return fail(ws, 'WAIT_OPPONENT');
+      if (room.startAt && Date.now() < room.startAt) return fail(ws, 'NOT_STARTED');
       const r = play(room.game, ws.symbol, msg);
-      if (!r.ok) return send(ws, { type: 'error', error: r.error });
+      if (!r.ok) return fail(ws, r.error);
       armTimer(room);
       return broadcast(room);
     }
 
     if (msg.type === 'shift') {
-      if (!room.players.X || !room.players.O) return send(ws, { type: 'error', error: 'WAIT_OPPONENT' });
-      if (room.startAt && Date.now() < room.startAt) return send(ws, { type: 'error', error: 'NOT_STARTED' });
+      if (!room.players.X || !room.players.O) return fail(ws, 'WAIT_OPPONENT');
+      if (room.startAt && Date.now() < room.startAt) return fail(ws, 'NOT_STARTED');
       const r = shiftBoard(room.game, ws.symbol, msg.dir);
-      if (!r.ok) return send(ws, { type: 'error', error: r.error });
+      if (!r.ok) return fail(ws, r.error);
       armTimer(room);
       return broadcast(room);
     }
@@ -292,10 +297,10 @@ wss.on('connection', (ws) => {
 
     // Solo el host, y solo si la partida terminó o aún no hay rival: cambiar modo/tamaño.
     if (msg.type === 'reconfig') {
-      if (room.hostSym !== ws.symbol) return send(ws, { type: 'error', error: 'HOST_ONLY' });
-      if (room.away[otherSym(ws.symbol)]) return send(ws, { type: 'error', error: 'RIVAL_AWAY' });   // el rival puede volver
+      if (room.hostSym !== ws.symbol) return fail(ws, 'HOST_ONLY');
+      if (room.away[otherSym(ws.symbol)]) return fail(ws, 'RIVAL_AWAY');   // el rival puede volver
       const over = room.game.winner || room.game.draw;
-      if (!over && room.players.X && room.players.O) return send(ws, { type: 'error', error: 'WAIT_GAME_END' });
+      if (!over && room.players.X && room.players.O) return fail(ws, 'WAIT_GAME_END');
       const game = newGame(cfgFrom(msg));
       room.config = { mode: game.mode, size: game.size, time: game.timeLimit };
       room.game = game;

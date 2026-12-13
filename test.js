@@ -1,13 +1,10 @@
 // Prueba rápida: dos clientes juegan una partida completa contra el servidor.
-const WebSocket = require('ws');
 const assert = require('assert');
-const { spawn } = require('child_process');
+const H = require('./test-helpers');
 
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: 3456 } });
+const srv = H.startServer(3456);
 setTimeout(async () => {
-  const mk = () => new Promise(r => { const w = new WebSocket('ws://localhost:3456'); w.msgs = []; w.on('message', d => w.msgs.push(JSON.parse(d))); w.on('open', () => r(w)); });
-  const wait = () => new Promise(r => setTimeout(r, 80));
-  const last = w => w.msgs[w.msgs.length - 1];
+  const mk = () => H.mk(3456), wait = () => H.wait(), last = w => w.msgs[w.msgs.length - 1];
   const a = await mk(), b = await mk();
   a.send(JSON.stringify({ type: 'create' })); await wait();
   const code = last(a).code;

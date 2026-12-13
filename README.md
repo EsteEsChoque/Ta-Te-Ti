@@ -47,12 +47,13 @@ Uno a cada lado del tablero (en pantallas chicas, arriba en las esquinas). Los P
 
 ## Archivos
 - public/game.js -> reglas de todos los modos (para agregar un modo nuevo, empezá acá); lo usan el servidor y el modo local del navegador
-- server.js -> HTTP + WebSockets, salas
+- server.js -> HTTP + WebSockets, salas; profiles.js -> perfiles, puntaje e historial (archivo JSON)
 - public/index.html + style.css + app.js -> cliente web (style.css define los estilos; para agregar uno nuevo, copiá un bloque `[data-theme=...]`)
+- public/util.js -> helpers compartidos del cliente (`$`, `el()` para crear elementos, `fill()`, `store`, `signed()`); profile.js (perfil y ranking), chat.js (chat rápido), sw.js (app instalable)
 - public/i18n.js -> traducciones (para agregar un idioma, copiá un bloque y sumalo a LANGS)
 - public/audio.js (música) y public/bg.js (fondo animado)
 - public/stage.js + public/sprites.js (personajes)
-- tests: `node test-game.js && node test.js && node test-rooms.js && node test-ai.js`
+- tests: `node test-game.js && node test.js && node test-rooms.js && node test-ai.js && node test-profiles.js` (`test-helpers.js` tiene las utilidades comunes de las pruebas con servidor)
 
 ## Si algo no responde
 - Cerrá el servidor viejo (Ctrl+C) y volvé a correr `npm start` después de reemplazar los archivos.
@@ -73,6 +74,9 @@ Cada jugador crea un perfil (nombre de 2 a 14 caracteres, único, y foto: emoji 
 
 ## Chat rápido
 En partidas online aparece el botón 💬: 8 frases y 12 emojis predefinidos (sin texto libre, así no hay insultos ni spam), traducidos al idioma de quien los recibe. El servidor solo reenvía ids de una lista fija y limita el ritmo (1 cada 0,6 s). Se puede silenciar al rival desde el mismo panel.
+
+## App instalable (PWA)
+La página se puede instalar como app: en Chrome/Edge/Android aparece "Instalar" (o "Agregar a pantalla de inicio"); en iPhone, Compartir → "Agregar a inicio". Funciona en pantalla completa y, sin conexión, permite jugar local y contra la máquina (el online necesita internet). Requiere HTTPS (o localhost). Archivos: `manifest.webmanifest`, `sw.js` (red primero, cache de respaldo; si cambiás archivos se actualizan solos) e `icons/`.
 
 ## Reconexión
 Si un jugador pierde la conexión o cierra/recarga la página en plena partida online, el servidor le reserva el lugar 60 s (`AWAY_MS` en `server.js`) y el rival ve "esperando que vuelva". Al volver (la página lo reintenta sola) retoma la misma partida con un token guardado en esa pestaña. Si usa "Abandonar", el lugar se libera de inmediato.

@@ -61,6 +61,9 @@ const isIdx = (n, max) => Number.isInteger(n) && n >= 0 && n < max;
 const isObj = (p) => p !== null && typeof p === 'object';
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const SYMS = ['X', 'O'];
+const both = (v) => ({ X: v, O: v });                                       // un valor para cada jugador
+const copyAll = (src, dst, keys) => { for (const k of keys) if (src[k]) dst[k] = { ...src[k] }; };
 
 // ---------- Líneas ganadoras ----------
 const lineCache = new Map();
@@ -158,25 +161,13 @@ function newGame(config = {}) {
   }
 
   if (modes.includes('limit')) { g.limit = gridSize + 1; g.order = { X: [], O: [] }; }
-  if (modes.includes('blocks')) {
-    const bCfg = blockConfigFor(g);
-    g.blocks = [];
-    g.blockReady = { X: true, O: true };
-    g.blockCooldown = { X: 0, O: 0 };
-    g.blockCooldownMax = bCfg.cooldown;
-    g.blockLife = bCfg.life;
-  }
-  if (modes.includes('earthquake')) {
-    g.moveCount = 0;
-    g.shiftCooldown = { X: 0, O: 0 };
-    g.shiftReady = { X: false, O: false };
-    g._shiftedThisTurn = false;
-  }
-  if (modes.includes('fire')) { g.burning = []; g.fireCd = { X: 0, O: 0 }; }
+  if (modes.includes('blocks')) ensureBlockState(g);
+  if (modes.includes('earthquake')) { g.moveCount = 0; g._shiftedThisTurn = false; ensureShiftState(g); }
+  if (modes.includes('fire')) { g.burning = []; g.fireCd = both(0); }
   if (modes.includes('mine')) {
-    g.mines = { X: null, O: null };
-    g.minesLeft = { X: true, O: true };
-    if (isSuper) { g.mineCooldown = { X: 0, O: 0 }; g.mineCooldownMax = SUPER_MINE_COOLDOWN_TURNS; }
+    g.mines = both(null);
+    g.minesLeft = both(true);
+    if (isSuper) { g.mineCooldown = both(0); g.mineCooldownMax = SUPER_MINE_COOLDOWN_TURNS; }
   }
   return g;
 }
@@ -187,7 +178,7 @@ function recomputeSuperWinners(game) {
     game.subWinner[b] = findWin(cells, 3, 3, 'X') ? 'X' : findWin(cells, 3, 3, 'O') ? 'O' : cells.every(Boolean) ? 'D' : null;
   });
 
-  for (const sym of ['X', 'O']) {
+  for (const sym of SYMS) {
     const line = findWin(game.subWinner, 3, 3, sym);
     if (line) { Object.assign(game, { winner: sym, line, reason: 'line', draw: false }); return true; }
   }
@@ -214,7 +205,7 @@ function checkGridEnd(game, symbol) {
 
 function tickSuperMineCooldown(game, symbol, placedMineThisTurn) {
   if (!game.isSuper || !has(game, 'mine') || placedMineThisTurn) return;
-  if (!game.mineCooldown) game.mineCooldown = { X: 0, O: 0 };
+  if (!game.mineCooldown) game.mineCooldown = both(0);
   if (!game.minesLeft[symbol] && game.mineCooldown[symbol] > 0 && --game.mineCooldown[symbol] === 0) {
     game.minesLeft[symbol] = true;
   }
@@ -224,8 +215,8 @@ function tickSuperMineCooldown(game, symbol, placedMineThisTurn) {
 function ensureBlockState(game) {
   const bCfg = blockConfigFor(game);
   if (!Array.isArray(game.blocks)) game.blocks = [];
-  if (!game.blockReady) game.blockReady = { X: true, O: true };
-  if (!game.blockCooldown) game.blockCooldown = { X: 0, O: 0 };
+  if (!game.blockReady) game.blockReady = both(true);
+  if (!game.blockCooldown) game.blockCooldown = both(0);
   if (!game.blockCooldownMax) game.blockCooldownMax = bCfg.cooldown;
   if (!game.blockLife) game.blockLife = bCfg.life;
 }
@@ -258,6 +249,11 @@ function stepBlocks(game, symbol, placedBlockThisTurn) {
   return changed;
 }
 
+// Modo piezas limitadas: olvida que una pieza (ya desaparecida o quemada) estuvo puesta.
+function dropFromOrder(game, pos) {
+  if (game.order) for (const sym of SYMS) game.order[sym] = game.order[sym].filter((p) => !samePos(asObj(p), asObj(pos)));
+}
+
 // ---------- Fuego ----------
 const isBurning = (g, pos) => !!g.burning && g.burning.some((f) => samePos(f, asObj(pos)));
 
@@ -268,7 +264,7 @@ function stepFire(game, symbol, ignitePos) {
   game.burning = game.burning.filter((f) => {
     if (--f.turnsLeft > 0) return true;
     setCell(game, game.isSuper ? f : f.index, null);
-    if (game.order) for (const sym of ['X', 'O']) game.order[sym] = game.order[sym].filter((p) => !samePos(asObj(p), f));   // modo piezas limitadas
+    dropFromOrder(game, f);
     burned = true;
     return false;
   });
@@ -286,8 +282,8 @@ function stepFire(game, symbol, ignitePos) {
 
 // ---------- Patear la mesa (earthquake) ----------
 function ensureShiftState(game) {
-  if (!game.shiftCooldown) game.shiftCooldown = { X: 0, O: 0 };
-  if (!game.shiftReady) game.shiftReady = { X: false, O: false };
+  if (!game.shiftCooldown) game.shiftCooldown = both(0);
+  if (!game.shiftReady) game.shiftReady = both(false);
 }
 
 function canShiftNow(game, symbol) {
@@ -297,24 +293,17 @@ function canShiftNow(game, symbol) {
 }
 
 function shiftEntities(game, dir) {
-  if (game.blocks) {
-    game.blocks = game.blocks
-      .map((blk) => {
-        const dest = shiftDest(game, game.isSuper ? blk : blk.index, dir);
-        return dest === null ? null : { ...blk, ...asObj(dest) };
-      })
-      .filter(Boolean);
-  }
-  if (game.burning) {
-    game.burning = game.burning
-      .map((f) => {
-        const dest = shiftDest(game, game.isSuper ? f : f.index, dir);
-        return dest === null ? null : { ...f, ...asObj(dest) };
-      })
-      .filter(Boolean);
-  }
+  // Bloques y fichas en llamas se mueven con la mesa; los que salen (o caen en un subtablero resuelto) desaparecen.
+  const moved = (list) => list
+    .map((e) => {
+      const dest = shiftDest(game, game.isSuper ? e : e.index, dir);
+      return dest === null ? null : { ...e, ...asObj(dest) };
+    })
+    .filter(Boolean);
+  if (game.blocks) game.blocks = moved(game.blocks);
+  if (game.burning) game.burning = moved(game.burning);
   if (game.mines) {
-    for (const sym of ['X', 'O']) {
+    for (const sym of SYMS) {
       const m = game.mines[sym];
       if (m == null) continue;
       const dest = shiftDest(game, m, dir);
@@ -322,7 +311,7 @@ function shiftEntities(game, dir) {
     }
   }
   if (game.order) {
-    for (const sym of ['X', 'O']) {
+    for (const sym of SYMS) {
       game.order[sym] = game.order[sym]
         .map((p) => shiftDest(game, p, dir))
         .filter((dest) => dest !== null && getCell(game, dest) === sym);
@@ -402,6 +391,14 @@ function play(game, symbol, action = {}) {
   return r;
 }
 
+// Casilla de una acción extra ya validada y normalizada, o null. En super, un número suelto vale como índice del
+// subtablero `defBoard` (si se indica).
+function parseTarget(g, raw, defBoard) {
+  const p = g.isSuper && !isObj(raw) && defBoard != null ? { board: defBoard, index: raw } : raw;
+  if (g.isSuper) return isObj(p) && isIdx(p.board, 9) && isIdx(p.index, 9) ? { board: p.board, index: p.index } : null;
+  return isIdx(p, g.gridSize * g.gridSize) ? p : null;
+}
+
 function playMove(game, symbol, a) {
   const sup = game.isSuper, n = game.gridSize, opp = other(symbol);
   const b = sup ? a.board : 0;
@@ -426,34 +423,31 @@ function playMove(game, symbol, a) {
   let minePos = null;
   if (has(game, 'mine') && a.mine != null) {
     if (!game.minesLeft[symbol]) return err('MINE_USED');
-    const m = sup && !isObj(a.mine) ? { board: b, index: a.mine } : a.mine;
-    const valid = sup ? isObj(m) && isIdx(m.board, 9) && isIdx(m.index, 9) : isIdx(m, n * n);
-    if (!valid || getCell(game, m) || isBlocked(game, m)) return err('MINE_INVALID');
+    const m = parseTarget(game, a.mine, b);
+    if (m === null || getCell(game, m) || isBlocked(game, m)) return err('MINE_INVALID');
     if (samePos(m, pos)) return err('MINE_SAME_CELL');
-    minePos = sup ? { board: m.board, index: m.index } : m;
+    minePos = m;
   }
 
-  // Bloqueo opcional junto a la jugada (mismo formato que mina: { board, index } en super o índice en grilla).
+  // Bloqueo opcional junto a la jugada (mismo formato que la mina).
   let blockPos = null;
   if (has(game, 'blocks') && a.block != null) {
     ensureBlockState(game);
     if (!game.blockReady[symbol] || game.blockCooldown[symbol] > 0) return err('BLOCK_COOLDOWN');
-    const blk = sup && !isObj(a.block) ? { board: b, index: a.block } : a.block;
-    const valid = sup ? isObj(blk) && isIdx(blk.board, 9) && isIdx(blk.index, 9) : isIdx(blk, n * n);
-    if (!valid || getCell(game, blk) || isBlocked(game, blk)) return err('BLOCK_INVALID');
+    const blk = parseTarget(game, a.block, b);
+    if (blk === null || getCell(game, blk) || isBlocked(game, blk)) return err('BLOCK_INVALID');
     if (samePos(blk, pos)) return err('BLOCK_SAME_CELL');
     if (samePos(blk, minePos) || (game.mines && samePos(game.mines[symbol], blk))) return err('BLOCK_INVALID');   // no tapar tu propia mina
-    blockPos = sup ? { board: blk.board, index: blk.index } : blk;
+    blockPos = blk;
   }
 
-  // Fuego opcional junto a la jugada: apunta a una ficha rival que todavía no se esté quemando.
+  // Fuego opcional junto a la jugada: apunta a una ficha rival que todavía no se esté quemando (en super, siempre { board, index }).
   let ignitePos = null;
   if (has(game, 'fire') && a.ignite != null) {
     if (game.fireCd[symbol] > 0) return err('FIRE_COOLDOWN');
-    const t = a.ignite;
-    const valid = sup ? isObj(t) && isIdx(t.board, 9) && isIdx(t.index, 9) : isIdx(t, n * n);
-    if (!valid || getCell(game, t) !== opp || isBurning(game, t)) return err('FIRE_INVALID');
-    ignitePos = sup ? { board: t.board, index: t.index } : t;
+    const t = parseTarget(game, a.ignite, null);
+    if (t === null || getCell(game, t) !== opp || isBurning(game, t)) return err('FIRE_INVALID');
+    ignitePos = t;
   }
 
   const keepEarthquakeEvent = has(game, 'earthquake') && game._shiftedThisTurn && game.lastEvent && game.lastEvent.type === 'earthquake';
@@ -474,7 +468,7 @@ function playMove(game, symbol, a) {
       game.mines[symbol] = minePos;
       game.minesLeft[symbol] = false;
       if (sup) {
-        if (!game.mineCooldown) game.mineCooldown = { X: 0, O: 0 };
+        if (!game.mineCooldown) game.mineCooldown = both(0);
         game.mineCooldown[symbol] = SUPER_MINE_COOLDOWN_TURNS;
       }
     }
@@ -545,15 +539,9 @@ function cloneState(g) {
   if (g.line) c.line = g.line.slice();
   if (g.order) c.order = { X: g.order.X.map(clonePos), O: g.order.O.map(clonePos) };
   if (g.blocks) c.blocks = g.blocks.map((b) => ({ ...b }));
-  if (g.blockReady) c.blockReady = { ...g.blockReady };
-  if (g.blockCooldown) c.blockCooldown = { ...g.blockCooldown };
   if (g.mines) c.mines = { X: clonePos(g.mines.X), O: clonePos(g.mines.O) };
   if (g.burning) c.burning = g.burning.map((b) => ({ ...b }));
-  if (g.fireCd) c.fireCd = { ...g.fireCd };
-  if (g.minesLeft) c.minesLeft = { ...g.minesLeft };
-  if (g.mineCooldown) c.mineCooldown = { ...g.mineCooldown };
-  if (g.shiftCooldown) c.shiftCooldown = { ...g.shiftCooldown };
-  if (g.shiftReady) c.shiftReady = { ...g.shiftReady };
+  copyAll(g, c, ['blockReady', 'blockCooldown', 'fireCd', 'minesLeft', 'mineCooldown', 'shiftCooldown', 'shiftReady']);
   if (g.lastMove) c.lastMove = clonePos(g.lastMove);
   if (g.lastEvent) c.lastEvent = { ...g.lastEvent };
   return c;

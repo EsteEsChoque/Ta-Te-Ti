@@ -6,7 +6,6 @@
 (function () {
   'use strict';
 
-  const $ = (id) => document.getElementById(id);
   if (!$('castSelf') || !$('castRival')) { window.Stage = { sync() {}, reset() {}, refreshText() {} }; return; }
 
   const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);

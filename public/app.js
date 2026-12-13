@@ -1,14 +1,9 @@
 // Tateti: lógica del cliente (pantallas, conexión, tablero, ajustes).
-const $ = id => document.getElementById(id);
 const t = (k, v) => I18N.t(k, v);
 const TIMES = (window.Game && Game.TIMES) || [0, 1, 2, 3, 4, 5];
 const AI_DIFFS = (window.Game && Game.AI_DIFFS) || ['easy', 'normal', 'impossible'];
 
 // ---------- Preferencias guardadas en el navegador ----------
-const store = {
-  get(k, d) { try { const v = localStorage.getItem('tateti.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('tateti.' + k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } },
-};
 const THEMES = ['dark', 'neon', 'paper', 'roman', 'medieval'];
 const prefs = {
   lang: store.get('lang', I18N.detect()),
@@ -51,15 +46,8 @@ function rerender() {
   if (local) renderLocal();
   else if (last) render(last);
 }
-function fillButtons(el, items, htmlFn, isOn, onSelect) {
-  el.innerHTML = '';
-  items.forEach(item => {
-    const b = document.createElement('button');
-    b.innerHTML = htmlFn(item);
-    b.className = isOn(item) ? 'on' : '';
-    b.onclick = () => onSelect(item);
-    el.appendChild(b);
-  });
+function fillButtons(box, items, htmlFn, isOn, onSelect) {
+  fill(box, items.map(item => el('button', { html: htmlFn(item), class: isOn(item) ? 'on' : '', onclick: () => onSelect(item) })));
 }
 
 // ---------- Pantallas ----------
@@ -123,16 +111,10 @@ function renderSetup() {
   const displaySize = pick.size === 'super' ? 3 : pick.size;
   // Atajos: combinaciones listas para usar.
   const presetsEl = $('presets');
-  presetsEl.innerHTML = '';
-  for (const p of PRESETS) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'pill';
-    b.textContent = t('preset.' + p.id);
-    b.title = modeName(p.mode);
-    b.setAttribute('aria-pressed', String(pick.mode === p.mode));
-    b.onclick = () => { pick.mode = p.mode; lastToggled = p.mode.split('+')[0]; savePick(); renderSetup(); };
-    presetsEl.appendChild(b);
-  }
+  fill(presetsEl, PRESETS.map(p => el('button', {
+    type: 'button', class: 'pill', title: modeName(p.mode), 'aria-pressed': String(pick.mode === p.mode),
+    onclick: () => { pick.mode = p.mode; lastToggled = p.mode.split('+')[0]; savePick(); renderSetup(); },
+  }, t('preset.' + p.id))));
   const modesEl = $('modes');
   modesEl.classList.remove('disabled');
   fillButtons(
@@ -264,18 +246,14 @@ function handle(m) {
 // ---------- Lista de salas abiertas ----------
 function renderRooms(list) {
   const box = $('roomList');
-  box.innerHTML = '';
-  if (!list) { box.innerHTML = `<p>${t('join.searching')}</p>`; return; }
-  if (!list.length) { box.innerHTML = `<p>${t('join.none')}</p>`; return; }
-  list.forEach(r => {
-    const b = document.createElement('button');
+  if (!list || !list.length) return fill(box, el('p', null, t(list ? 'join.none' : 'join.searching')));
+  fill(box, list.map(r => {
     const sup = r.size === 'super' || r.mode === 'super';
     const win = sup ? '' : ` · ${t('meta.line', { s: '', k: r.winLen }).replace(/^\s*·\s*/, '')}`;
     const time = r.time ? ` · ⏱ ${t('time.n', { n: r.time })}` : '';
-    b.innerHTML = `${modeName(r.mode)} ${sizeLabel(r.mode, r.size)}${win}${time}<small>${modeDesc(r.mode, sup ? 3 : r.size)}</small>`;
-    b.onclick = () => joinRoom(r.code);
-    box.appendChild(b);
-  });
+    return el('button', { onclick: () => joinRoom(r.code) },
+      `${modeName(r.mode)} ${sizeLabel(r.mode, r.size)}${win}${time}`, el('small', null, modeDesc(r.mode, sup ? 3 : r.size)));
+  }));
 }
 function openJoin() {
   $('joinCode').value = '';
@@ -470,14 +448,8 @@ function leaveGame() {
 
 // ---------- Tablero ----------
 function makeCellButton(mode, onClick, onHover) {
-  const c = document.createElement('button');
-  c.className = 'cell';
-  c.onclick = onClick;
-  if (mode === 'gravity' && onHover) {
-    c.onmouseenter = () => onHover(true);
-    c.onmouseleave = () => onHover(false);
-  }
-  return c;
+  const hover = mode === 'gravity' && onHover;
+  return el('button', { class: 'cell', onclick: onClick, onmouseenter: hover && (() => onHover(true)), onmouseleave: hover && (() => onHover(false)) });
 }
 
 function build(game) {
@@ -495,8 +467,7 @@ function build(game) {
     board.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
     board.style.setProperty('--n', 9);
     for (let b = 0; b < 9; b++) {
-      const sub = document.createElement('div');
-      sub.className = 'sub';
+      const sub = el('div', { class: 'sub' });
       cells[b] = [];
       for (let i = 0; i < 9; i++) {
         const c = makeCellButton(game.mode, () => onCell(i, b), on => hoverCol(i % 3, on, b));
@@ -589,7 +560,7 @@ function paintCell(c, { val, isMine, isPending, pendIcon, isBoom, isWin, isLast,
   if (isLast && val) cls += ' last';
   if (isOld) cls += ' old';
   c.textContent = txt;
-  if (n) { const i = document.createElement('i'); i.className = 'cnt'; i.textContent = n; c.appendChild(i); }
+  if (n) c.appendChild(el('i', { class: 'cnt' }, n));
   c.className = cls;
   c.disabled = !(canAct && free);
 }
@@ -661,7 +632,7 @@ function render(state) {
   $('helpBtn').setAttribute('aria-label', t('rules.title'));
   const tl = state.tally, total = tl ? tl.me + tl.rival + tl.draws : 0;
   const [n1, n2] = local && !aiMode ? ['X', 'O'] : [t('tally.you'), t(local ? 'tally.machine' : 'tally.rival')];
-  const dl = !local && typeof state.delta === 'number' ? t('prof.delta', { d: (state.delta > 0 ? '+' : '') + state.delta }) : '';
+  const dl = !local && typeof state.delta === 'number' ? t('prof.delta', { d: signed(state.delta) }) : '';
   $('tally').textContent = [total ? `${n1} ${tl.me} · ${t('tally.draws')} ${tl.draws} · ${n2} ${tl.rival}` : '', dl].filter(Boolean).join(' · ');
   if (window.Profile) Profile.names(local ? null : state);
   if (window.Chat) Chat.toggle(!local && opponentConnected);
@@ -686,7 +657,8 @@ function render(state) {
 }
 
 // Chip gris redondeado con la cuenta regresiva (o ✓ si ya no se puede usar más).
-const chip = n => `<b class="chip">${n}</b>`;
+// Etiqueta gris de una acción en espera: nombre + número de turnos que faltan (sin número si n es '').
+const cdLabel = (name, n) => `<span>${name}</span>${n === '' ? '' : `<b class="chip">${n}</b>`}`;
 
 // Estado de cada acción extra para quien juega: bloqueada (con la cuenta de turnos que faltan) o disponible.
 function extraStatus(game, m) {
@@ -716,7 +688,7 @@ function renderExtras(game, myTurn) {
     btn.className = 'xbtn'; btn.dataset.k = m;
     if (st.locked) {
       btn.className += ' cd'; btn.disabled = true;
-      btn.innerHTML = `<span>${t(L + '.name')}</span>${st.chip === '' ? '' : chip(st.chip)}`;
+      btn.innerHTML = cdLabel(t(L + '.name'), st.chip);
     } else {
       const p = pending[m], pos = p == null ? null : typeof p === 'object' ? `${p.board + 1}-${p.index + 1}` : p + 1;
       btn.textContent = pos !== null ? t(L + '.ready', { n: pos }) : placing === m ? t(L + '.choose') : list.length > 1 ? t(L + '.name') : t(L + '.add');
@@ -746,7 +718,7 @@ function renderShift(game, myTurn) {
   const toReady = mc < first ? first - mc : every - ((mc - first) % every);
   const wait = cd || (game.shiftReady[you] ? 0 : toReady);
   $('shiftbar').classList.toggle('cd', wait > 0);
-  $('shiftText').innerHTML = wait > 0 ? `<span>${t('shift.name')}</span>${chip(wait)}` : `<span>${t('shift.label')}</span>`;
+  $('shiftText').innerHTML = cdLabel(t(wait > 0 ? 'shift.name' : 'shift.label'), wait > 0 ? wait : '');
   document.querySelectorAll('#shiftbar [data-dir]').forEach(b => { b.disabled = !(myTurn && ready); });
 }
 
@@ -936,3 +908,8 @@ Sfx.setVolume(prefs.sfx / 100);
 applyTheme();
 refreshUI();
 if (getSession()) resumeSession();   // se cerró o recargó la página en plena partida: volver
+
+// ---------- App instalable (PWA) ----------
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* sin soporte: no pasa nada */ }));
+}

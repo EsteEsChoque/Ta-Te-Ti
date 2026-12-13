@@ -520,3 +520,34 @@ body.ingame .cast-name { font-size:10px; }
 
 /* Selección de modos combinables */
 .modes button[aria-pressed="true"]::after { content:" ✓"; }
+
+.presets { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 6px; }
+.presets .pill { padding:4px 8px; font-size:12px; border-radius:999px; flex:0 0 auto; }
+.presets .pill[aria-pressed="true"] { outline:2px solid currentColor; }
+
+/* Perfil, avatar y ranking */
+.avatar { --c:#4dd0e1; width:40px; height:40px; border-radius:50%; background:var(--c); display:inline-flex; align-items:center; justify-content:center; font-size:22px; line-height:1; overflow:hidden; flex:0 0 auto; vertical-align:middle; }
+.avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+.avatar.sm { width:22px; height:22px; font-size:13px; margin-right:5px; }
+.avatar.lg { width:64px; height:64px; font-size:36px; }
+.homebar { display:flex; gap:8px; margin-bottom:12px; }
+.homebar button { padding:8px 12px; font-size:14px; }
+.profchip { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:8px; text-align:left; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.profhead { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+.profhead input { flex:1; min-width:0; }
+.emojis { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; margin-bottom:8px; }
+.emojis button { padding:3px 0; font-size:20px; line-height:1.3; }
+.swatches { display:flex; gap:8px; margin-bottom:10px; }
+.swatches button { width:28px; height:28px; padding:0; border-radius:50%; background:var(--c); border:2px solid transparent; }
+.swatches button[aria-pressed="true"], .emojis button[aria-pressed="true"] { outline:2px solid currentColor; }
+#profHist, #rankList { list-style:none; margin:0; padding:0; display:grid; gap:4px; font-size:13.5px; }
+#profHist li, #rankList li { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:10px; background:rgba(127,127,127,.12); }
+#profHist li .grow, #rankList li .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#rankList li.me { outline:2px solid currentColor; }
+#rankList .pos { width:22px; text-align:right; opacity:.7; }
+#profHist .W { color:#43d17a; } #profHist .L { color:#ff6b6b; }
+#profRating { font-size:18px; font-weight:700; margin:6px 0 0; }
+.cast-name .avatar.sm { width:16px; height:16px; font-size:10px; margin-right:4px; }
+.profhead input { font:inherit; width:auto; padding:11px 12px; border-radius:var(--btn-radius); border:2px solid var(--line); background:var(--bg); color:var(--ink); }
+[data-theme="paper"] .profhead input { background:#fffdf4; border-color:#2b2b2b; }
+#profHist li, #rankList li { text-align:left; }

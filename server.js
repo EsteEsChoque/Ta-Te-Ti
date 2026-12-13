@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { newGame, play, playTimeout, viewFor, shiftBoard } = require('./public/game');
+const { createStore } = require('./profiles');
+const store = createStore(process.env.DATA_DIR || path.join(__dirname, 'data'));
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -22,7 +24,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 // code -> { code, config, public, hostSym, players: {X, O}, game, rematch: Set }
 const rooms = new Map();
 
@@ -44,6 +46,14 @@ function settle(room) {
   room.counted = g;
   if (g.draw) room.tally.draws++;
   else room.tally[g.winner === room.hostSym ? 'host' : 'guest']++;
+  rate(room, g.draw ? 'D' : g.winner, false);
+}
+// Puntaje (Elo) e historial: solo si los dos jugadores tienen perfil. result: 'X', 'O' (quién ganó) o 'D'.
+function rate(room, result, abandoned) {
+  const { X, O } = room.pids;
+  if (!X || !O) return;
+  const d = store.record(X, O, result, { mode: room.game.mode, size: room.game.size, abandoned });
+  if (d) { room.delta = { X: d.a, O: d.b }; room.deltaGame = room.game; }
 }
 // Un lugar está libre si nadie lo ocupa ni lo tiene reservado un jugador desconectado (que puede volver).
 const slotFree = (room, sym) => !room.players[sym] && !room.away[sym];
@@ -90,6 +100,9 @@ function broadcast(room, notices = {}) {
       opponentConnected: !!room.players[otherSym(sym)],
       awayMs: room.away[otherSym(sym)] ? Math.max(0, room.away[otherSym(sym)].endsAt - Date.now()) : 0,
       token: room.tokens[sym],
+      me: room.pids[sym] ? store.pub(store.byPid(room.pids[sym])) : null,
+      rival: room.pids[otherSym(sym)] ? store.pub(store.byPid(room.pids[otherSym(sym)])) : null,
+      delta: room.deltaGame === room.game && room.delta ? room.delta[sym] : null,
       isHost: room.hostSym === sym,
       public: room.public,
       timer: room.timerEnds ? { limit: room.game.timeLimit, remainingMs: Math.max(0, room.timerEnds - Date.now()), startsInMs: Math.max(0, (room.startAt || 0) - Date.now()) } : null,
@@ -110,6 +123,13 @@ function openRooms() {
 
 // Quita definitivamente a un jugador (salió a propósito o venció su espera de reconexión).
 function removeSeat(room, left) {
+  // Irse (o no volver) en plena partida cuenta como derrota para quien se fue.
+  const remaining0 = otherSym(left);
+  if (room.counted !== room.game && !isOver(room.game) && (room.game.plies || 0) >= 2 && (room.players[remaining0] || room.away[remaining0])) {
+    room.counted = room.game;
+    rate(room, remaining0, true);
+  }
+  room.pids[left] = null;
   room.players[left] = null;
   room.tokens[left] = null;
   if (room.away[left]) { clearTimeout(room.away[left].timer); room.away[left] = null; }
@@ -157,6 +177,24 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'list') return send(ws, { type: 'rooms', rooms: openRooms() });
 
+    // ---- Perfil y ranking ----
+    if (msg.type === 'hello') {          // identificarse con el id y la clave guardados en el navegador
+      const p = store.auth(msg.pid, msg.key);
+      ws.pid = p ? msg.pid : null;
+      return send(ws, { type: 'profile', profile: p ? store.own(p) : null, rank: p ? store.rankOf(msg.pid) : null });
+    }
+    if (msg.type === 'saveProfile') {
+      if (Date.now() - (ws.lastSave || 0) < 800) return send(ws, { type: 'error', error: 'TOO_FAST' });
+      ws.lastSave = Date.now();
+      const r = store.save(msg.pid, msg.key, msg.name, msg.avatar);
+      if (!r.ok) return send(ws, { type: 'error', error: r.error });
+      ws.pid = msg.pid;
+      if (ws.room && ws.room.pids[ws.symbol] === null) ws.room.pids[ws.symbol] = ws.pid;
+      if (ws.room) broadcast(ws.room);
+      return send(ws, { type: 'profile', profile: store.own(r.profile), rank: store.rankOf(msg.pid), saved: true });
+    }
+    if (msg.type === 'leaderboard') return send(ws, { type: 'leaderboard', top: store.leaderboard(20), rank: ws.pid ? store.rankOf(ws.pid) : null, me: ws.pid ? store.pub(store.byPid(ws.pid)) : null });
+
     if (msg.type === 'create' && !ws.room) {
       const code = makeCode();
       const game = newGame(cfgFrom(msg));
@@ -164,7 +202,8 @@ wss.on('connection', (ws) => {
       const room = { code, config, public: msg.public !== false, hostSym: 'X',
                      players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null, startAt: null,
                      tally: { host: 0, guest: 0, draws: 0 }, counted: null,
-                     tokens: { X: makeToken(), O: null }, away: { X: null, O: null } };
+                     tokens: { X: makeToken(), O: null }, away: { X: null, O: null },
+                     pids: { X: ws.pid || null, O: null }, delta: null, deltaGame: null };
       rooms.set(code, room);
       ws.room = room; ws.symbol = 'X';
       return broadcast(room);
@@ -192,6 +231,7 @@ wss.on('connection', (ws) => {
       const free = slotFree(room, 'X') ? 'X' : 'O';
       room.players[free] = ws;
       room.tokens[free] = makeToken();
+      room.pids[free] = ws.pid || null;
       ws.room = room; ws.symbol = free;
       armTimer(room);
       return broadcast(room);
@@ -233,6 +273,7 @@ wss.on('connection', (ws) => {
         if (O) O.symbol = 'X';
         room.hostSym = otherSym(room.hostSym);
         room.tokens = { X: room.tokens.O, O: room.tokens.X };
+        room.pids = { X: room.pids.O, O: room.pids.X };
         armTimer(room);
         return broadcast(room, { X: 'SWAPPED', O: 'SWAPPED' });
       }

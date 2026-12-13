@@ -63,7 +63,7 @@ function fillButtons(el, items, htmlFn, isOn, onSelect) {
 }
 
 // ---------- Pantallas ----------
-const SCREENS = ['home', 'setup', 'joinScr', 'game'];
+const SCREENS = ['home', 'setup', 'joinScr', 'game', 'profileScr', 'rankScr'];
 let currentScreen = null;
 function show(name) {
   if (name === currentScreen) return;
@@ -93,6 +93,13 @@ if (!TIMES.includes(pick.time)) pick.time = 0;
 if (!AI_DIFFS.includes(pick.aiDiff)) pick.aiDiff = 'impossible';
 let setupFor = 'online'; // 'online' | 'local' | 'ai' | 'reconfig'
 
+const PRESETS = [
+  { id: 'chaos', mode: 'limit+mine+blocks+earthquake+fire' },
+  { id: 'tactic', mode: 'mine+blocks' },
+  { id: 'fire', mode: 'limit+fire' },
+  { id: 'quake', mode: 'mine+earthquake' },
+  { id: 'trap', mode: 'blocks+fire' },
+];
 function renderSetup() {
   const showAi = setupFor === 'ai' || (setupFor === 'reconfig' && aiMode);
   const aiRow = $('aiDiffs');
@@ -114,6 +121,18 @@ function renderSetup() {
   );
 
   const displaySize = pick.size === 'super' ? 3 : pick.size;
+  // Atajos: combinaciones listas para usar.
+  const presetsEl = $('presets');
+  presetsEl.innerHTML = '';
+  for (const p of PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pill';
+    b.textContent = t('preset.' + p.id);
+    b.title = modeName(p.mode);
+    b.setAttribute('aria-pressed', String(pick.mode === p.mode));
+    b.onclick = () => { pick.mode = p.mode; lastToggled = p.mode.split('+')[0]; savePick(); renderSetup(); };
+    presetsEl.appendChild(b);
+  }
   const modesEl = $('modes');
   modesEl.classList.remove('disabled');
   fillButtons(
@@ -136,7 +155,8 @@ function renderSetup() {
   );
 
   if (!pick.mode.split('+').includes(lastToggled)) lastToggled = pick.mode.split('+')[0];
-  $('modeDesc').textContent = modeDesc(lastToggled, displaySize);
+  const pre = PRESETS.find(p => p.mode === pick.mode);
+  $('modeDesc').textContent = pre ? modeName(pre.mode) : modeDesc(lastToggled, displaySize);
 
   fillButtons(
     $('times'),
@@ -207,7 +227,7 @@ function connect(onOpen) {
   const sock = new WebSocket(`${proto}://${location.host}`);
   ws = sock;
   let opened = false;
-  sock.onopen = () => { opened = true; onOpen(); };
+  sock.onopen = () => { opened = true; if (window.Profile) Profile.hello(); onOpen(); };
   sock.onmessage = e => handle(JSON.parse(e.data));
   sock.onclose = () => {
     if (ws !== sock) return;
@@ -230,6 +250,7 @@ function handle(m) {
     if (!inRoom) sendMsg({ type: 'list' });
     return;
   }
+  if (m.type === 'profile' || m.type === 'leaderboard') return window.Profile && Profile.handle(m);
   if (m.type === 'rooms') { roomsCache = m.rooms; return renderRooms(m.rooms); }
   if (m.type === 'state') {
     inRoom = true; stopListing(); m.recvAt = performance.now();
@@ -639,7 +660,9 @@ function render(state) {
   $('helpBtn').setAttribute('aria-label', t('rules.title'));
   const tl = state.tally, total = tl ? tl.me + tl.rival + tl.draws : 0;
   const [n1, n2] = local && !aiMode ? ['X', 'O'] : [t('tally.you'), t(local ? 'tally.machine' : 'tally.rival')];
-  $('tally').textContent = total ? `${n1} ${tl.me} · ${t('tally.draws')} ${tl.draws} · ${n2} ${tl.rival}` : '';
+  const dl = !local && typeof state.delta === 'number' ? t('prof.delta', { d: (state.delta > 0 ? '+' : '') + state.delta }) : '';
+  $('tally').textContent = [total ? `${n1} ${tl.me} · ${t('tally.draws')} ${tl.draws} · ${n2} ${tl.rival}` : '', dl].filter(Boolean).join(' · ');
+  if (window.Profile) Profile.names(local ? null : state);
 
   const xs = sup ? game.subWinner.filter(w => w === 'X').length : 0;
   const os = sup ? game.subWinner.filter(w => w === 'O').length : 0;

@@ -459,6 +459,7 @@ function playMove(game, symbol, a) {
   const keepEarthquakeEvent = has(game, 'earthquake') && game._shiftedThisTurn && game.lastEvent && game.lastEvent.type === 'earthquake';
   if (!keepEarthquakeEvent) game.lastEvent = null;
   game.lastMove = pos;
+  game.plies = (game.plies || 0) + 1;
   let exploded = false;
 
   if (has(game, 'mine')) {

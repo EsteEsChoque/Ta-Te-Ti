@@ -18,12 +18,36 @@
   <h1>TATETI</h1>
 
   <section id="home" class="panel screen">
+    <div class="homebar"><button id="profChip" class="profchip"></button><button id="goRank" data-i18n="prof.rank"></button></div>
     <div class="stack">
       <button class="primary big" id="goCreate" data-i18n="home.create"></button>
       <button class="big" id="goJoin" data-i18n="home.join"></button>
       <button class="big" id="goLocal" data-i18n="home.local"></button>
       <button class="big" id="goAi" data-i18n="home.ai"></button>
     </div>
+  </section>
+
+  <section id="profileScr" class="panel screen hidden">
+    <div class="top"><button class="back" data-back data-i18n="back"></button><h2 data-i18n="prof.title"></h2></div>
+    <div class="profhead"><span id="profPreview"></span>
+      <input id="profName" maxlength="14" autocomplete="off" spellcheck="false" data-i18n-ph="prof.namePh"></div>
+    <div class="label" data-i18n="prof.avatar"></div>
+    <div class="emojis" id="emojiGrid"></div>
+    <div class="swatches" id="swatches"></div>
+    <div class="row"><button id="profUpload" data-i18n="prof.upload"></button><input id="profFile" type="file" accept="image/*" hidden></div>
+    <div class="row" style="margin-top:12px"><button class="primary big" id="profSave" style="width:100%" data-i18n="prof.save"></button></div>
+    <p class="hint" id="profGuest" data-i18n="prof.guest"></p>
+    <div id="profStats" class="hidden">
+      <p id="profRating"></p><p class="hint" id="profWL"></p>
+      <div class="label" data-i18n="prof.history"></div>
+      <ul id="profHist"></ul>
+    </div>
+  </section>
+
+  <section id="rankScr" class="panel screen hidden">
+    <div class="top"><button class="back" data-back data-i18n="back"></button><h2 data-i18n="rank.title"></h2></div>
+    <ol id="rankList"></ol>
+    <p class="hint" data-i18n="rank.note"></p>
   </section>
 
   <section id="setup" class="panel screen hidden">
@@ -33,6 +57,7 @@
     <div class="label" data-i18n="setup.size"></div>
     <div class="seg" id="sizes"></div>
     <div class="label" data-i18n="setup.mode"></div>
+    <div class="presets" id="presets"></div>
     <div class="modes" id="modes"></div>
     <p class="hint" id="modeDesc"></p>
     <div class="label" data-i18n="setup.time"></div>
@@ -128,6 +153,7 @@
 <script src="sprites.js"></script>
 <script src="stage.js"></script>
 <script src="app.js"></script>
+<script src="profile.js"></script>
 <script src="ads.js"></script>
 </body>
 </html>

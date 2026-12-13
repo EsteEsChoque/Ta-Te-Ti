@@ -36,13 +36,15 @@
 
   <section id="profileScr" class="panel screen hidden">
     <div class="top"><button class="back" data-back data-i18n="back"></button><h2 data-i18n="prof.title"></h2></div>
-    <div class="profhead"><span id="profPreview"></span>
-      <input id="profName" maxlength="14" autocomplete="off" spellcheck="false" data-i18n-ph="prof.namePh"></div>
-    <div class="label" data-i18n="prof.avatar"></div>
-    <div class="emojis" id="emojiGrid"></div>
+    <div id="profPreview"></div>
+    <input id="profName" maxlength="14" autocomplete="off" spellcheck="false" data-i18n-ph="prof.namePh">
+    <p class="coinline" id="profCoins"></p>
+    <div class="tabs" id="shopTabs"></div>
+    <div class="shopgrid" id="shopGrid"></div>
     <div class="swatches" id="swatches"></div>
-    <div class="row"><button id="profUpload" data-i18n="prof.upload"></button><input id="profFile" type="file" accept="image/*" hidden></div>
+    <div class="buyrow hidden" id="buyRow"></div>
     <div class="row" style="margin-top:12px"><button class="primary big" id="profSave" style="width:100%" data-i18n="prof.save"></button></div>
+    <p class="hint" data-i18n="shop.earn"></p>
     <p class="hint" id="profGuest" data-i18n="prof.guest"></p>
     <div id="profStats" class="hidden">
       <p id="profRating"></p><p class="hint" id="profWL"></p>
@@ -159,6 +161,7 @@
 
 <script src="util.js"></script>
 <script src="game.js"></script>
+<script src="catalog.js"></script>
 <script src="i18n.js"></script>
 <script src="audio.js"></script>
 <script src="bg.js"></script>

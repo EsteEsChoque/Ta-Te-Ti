@@ -8,7 +8,6 @@ const { wait, mk, last, tx } = H;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tateti-'));
 const start = (port) => H.startServer(port, { DATA_DIR: dir, AWAY_MS: 900 });
 const A = { pid: 'a1'.repeat(8), key: 'secretkeyAAAAAAAAAAAA' }, B = { pid: 'b2'.repeat(8), key: 'secretkeyBBBBBBBBBBBB' };
-const png = 'data:image/png;base64,iVBORw0KGgo=';
 
 (async () => {
   let srv = start(3471); await wait(700);
@@ -26,11 +25,12 @@ const png = 'data:image/png;base64,iVBORw0KGgo=';
   await bad(b, { type: 'saveProfile', ...B, name: '<script>', avatar: { e: '🐱' } }, 'NAME_INVALID');
   await bad(b, { type: 'saveProfile', ...B, name: 'a', avatar: { e: '🐱' } }, 'NAME_INVALID');
   await bad(b, { type: 'saveProfile', ...B, name: 'ana maría', avatar: { e: '🐱' } }, 'NAME_TAKEN');
-  await bad(b, { type: 'saveProfile', ...B, name: 'Beto', avatar: { img: 'data:text/html;base64,AAAA' } }, 'AVATAR_INVALID');
-  await bad(b, { type: 'saveProfile', ...B, name: 'Beto', avatar: { img: 'data:image/png;base64,' + 'A'.repeat(20000) } }, 'AVATAR_INVALID');
+  await bad(b, { type: 'saveProfile', ...B, name: 'Beto', avatar: { img: 'data:image/png;base64,AAAA' } }, 'ITEM_LOCKED');   // ya no se suben fotos
+  await bad(b, { type: 'saveProfile', ...B, name: 'Beto', avatar: { e: '🐉' } }, 'ITEM_LOCKED');                                 // ícono de pago sin comprar
+  await bad(b, { type: 'saveProfile', ...B, name: 'Beto', avatar: { e: '🐱' }, equip: { frame: 'gold' } }, 'ITEM_LOCKED');      // marco sin comprar
   await bad(b, { type: 'saveProfile', pid: A.pid, key: 'wrongwrongwrongwrong', name: 'Hack', avatar: { e: '🐱' } }, 'PROFILE_INVALID');          // clave equivocada para el id de A
-  tx(b, { type: 'saveProfile', ...B, name: 'Beto', avatar: { img: png, c: '#123456' } }); await wait();
-  assert.strictEqual(last(b, 'profile').profile.avatar.img, png);
+  tx(b, { type: 'saveProfile', ...B, name: 'Beto', avatar: { e: '🐱', c: '#123456' } }); await wait();
+  assert.strictEqual(last(b, 'profile').profile.avatar.e, '🐱'); assert.strictEqual(last(b, 'profile').profile.coins, 50);
 
   // Partida online entre dos perfiles: X (Ana) gana
   tx(a, { type: 'create', mode: 'classic', size: 3 }); await wait();
@@ -42,6 +42,20 @@ const png = 'data:image/png;base64,iVBORw0KGgo=';
   for (const [w, i] of [[a,0],[b,3],[a,1],[b,4],[a,2]]) { tx(w, { type: 'move', index: i }); await wait(); }
   assert.strictEqual(last(a, 'state').game.winner, 'X');
   assert.strictEqual(last(a, 'state').delta, 16); assert.strictEqual(last(b, 'state').delta, -16);
+  // Monedas: ganar 20, perder 5. Con ellas se compra en la tienda.
+  assert.strictEqual(last(a, 'state').coins, 20); assert.strictEqual(last(b, 'state').coins, 5);
+  tx(a, { type: 'hello', ...A }); tx(b, { type: 'hello', ...B }); await wait();
+  assert.strictEqual(last(a, 'profile').profile.coins, 70); assert.strictEqual(last(b, 'profile').profile.coins, 55);
+  const shop = async (w, itemType, id, code) => { w.msgs.length = 0; tx(w, { type: 'buy', itemType, id }); await wait(); return code ? last(w, 'error').error : last(w, 'profile').profile; };
+  assert.strictEqual(await shop(b, 'emoji', '🐉', true), 'NOT_ENOUGH_COINS');
+  assert.strictEqual(await shop(b, 'emoji', '🦊', true), 'ITEM_INVALID');           // los gratis no se compran
+  assert.strictEqual(await shop(b, 'frame', 'nope', true), 'ITEM_INVALID');
+  let pa = await shop(a, 'emoji', '👾');
+  assert.strictEqual(pa.coins, 10); assert.ok(pa.owned.includes('emoji:👾'));
+  assert.strictEqual(await shop(a, 'emoji', '👾', true), 'ALREADY_OWNED');
+  tx(a, { type: 'saveProfile', ...A, name: 'Ana María', avatar: { e: '👾', c: '#ff8800' }, equip: {} }); await wait(900);      // ahora sí puede usarlo
+  assert.strictEqual(last(a, 'profile').profile.avatar.e, '👾');
+  assert.strictEqual(last(a, 'state') && last(a, 'state').me.avatar.e, '👾');
   tx(a, { type: 'leaderboard' }); await wait();
   let lb = last(a, 'leaderboard');
   assert.deepStrictEqual(lb.top.map(p => [p.name, p.rating, p.w, p.l]), [['Ana María', 1016, 1, 0], ['Beto', 984, 0, 1]]);

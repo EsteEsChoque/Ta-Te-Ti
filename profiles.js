@@ -3,14 +3,13 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const Catalog = require('./public/catalog');
 
 const NAME_MIN = 2, NAME_MAX = 14;
-const AVATAR_MAX = 14000;           // largo máximo de una imagen subida (data URL ya reducida por el cliente)
 const HISTORY_MAX = 30;
 const START_RATING = 1000, K = 32;
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.\-]*$/u;
-const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-const EMOJI_MAX = 8;
+const EQUIP_TYPES = ['frame', 'deco', 'banner'];
 
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -18,6 +17,15 @@ function createStore(dir) {
   const file = path.join(dir, 'players.json');
   let players = {};
   try { players = JSON.parse(fs.readFileSync(file, 'utf8')).players || {}; } catch { players = {}; }
+  // Perfiles guardados con versiones anteriores: monedas de arranque, inventario vacío y sin fotos subidas.
+  for (const p of Object.values(players)) {
+    if (typeof p.coins !== 'number') p.coins = Catalog.START_COINS;
+    if (!Array.isArray(p.owned)) p.owned = [];
+    if (!p.equip) p.equip = {};
+    if (p.avatar && p.avatar.img) p.avatar = { e: '🦊', c: p.avatar.c || '#4dd0e1' };
+    const cur = p.avatar && Catalog.find('emoji', p.avatar.e);       // si ya usaba un ícono que ahora es de pago, se lo queda
+    if (cur && cur.price > 0 && !p.owned.includes(Catalog.key('emoji', p.avatar.e))) p.owned.push(Catalog.key('emoji', p.avatar.e));
+  }
   let timer = null;
 
   function flush() {
@@ -40,15 +48,21 @@ function createStore(dir) {
     if (len < NAME_MIN || len > NAME_MAX || !NAME_RE.test(name)) return null;
     return name;
   }
-  function cleanAvatar(a) {
-    if (!a || typeof a !== 'object') return null;
-    const color = typeof a.c === 'string' && /^#[0-9a-fA-F]{6}$/.test(a.c) ? a.c : '#4dd0e1';
-    if (typeof a.img === 'string') {
-      if (a.img.length > AVATAR_MAX || !IMG_RE.test(a.img)) return null;
-      return { img: a.img, c: color };
+  function cleanColor(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : '#4dd0e1'; }
+  // Avatar = ícono del catálogo + color. Devuelve null si no existe o todavía no lo tiene.
+  function cleanAvatar(a, owned) {
+    if (!a || typeof a !== 'object' || !Catalog.find('emoji', a.e)) return null;
+    return Catalog.usable('emoji', a.e, owned) ? { e: a.e, c: cleanColor(a.c) } : null;
+  }
+  // Marco, decoración y estandarte equipados (null = ninguno). Devuelve null si alguno no está disponible.
+  function cleanEquip(e, owned) {
+    const out = {};
+    for (const type of EQUIP_TYPES) {
+      const id = e && e[type] != null ? e[type] : null;
+      if (id !== null && (typeof id !== 'string' || !Catalog.usable(type, id, owned))) return null;
+      out[type] = id;
     }
-    if (typeof a.e === 'string' && a.e && [...a.e].length <= EMOJI_MAX) return { e: a.e, c: color };
-    return null;
+    return out;
   }
 
   const auth = (pid, key) => {
@@ -56,25 +70,37 @@ function createStore(dir) {
     return p && typeof key === 'string' && p.key === hash(key) ? p : null;
   };
 
-  const pub = (p) => ({ name: p.name, avatar: p.avatar, rating: Math.round(p.rating) });
-  const own = (p) => ({ ...pub(p), w: p.w, l: p.l, d: p.d, history: p.history });
+  const pub = (p) => ({ name: p.name, avatar: p.avatar, equip: p.equip, rating: Math.round(p.rating) });
+  const own = (p) => ({ ...pub(p), w: p.w, l: p.l, d: p.d, history: p.history, coins: p.coins, owned: p.owned });
 
   return {
     auth, pub, own, flush, byPid: (pid) => players[pid],
     // Crea (si no existe) o edita el perfil. Devuelve { ok, profile } o { ok:false, error }.
-    save(pid, key, nameRaw, avatarRaw) {
+    save(pid, key, nameRaw, avatarRaw, equipRaw) {
       if (typeof pid !== 'string' || !/^[0-9a-f]{16,64}$/.test(pid) || typeof key !== 'string' || key.length < 16 || key.length > 80) return { ok: false, error: 'PROFILE_INVALID' };
-      const name = cleanName(nameRaw), avatar = cleanAvatar(avatarRaw);
-      if (!name) return { ok: false, error: 'NAME_INVALID' };
-      if (!avatar) return { ok: false, error: 'AVATAR_INVALID' };
       let p = players[pid];
       if (p && p.key !== hash(key)) return { ok: false, error: 'PROFILE_INVALID' };
+      const owned = p ? p.owned : [];
+      const name = cleanName(nameRaw), avatar = cleanAvatar(avatarRaw, owned), equip = cleanEquip(equipRaw, owned);
+      if (!name) return { ok: false, error: 'NAME_INVALID' };
+      if (!avatar || !equip) return { ok: false, error: 'ITEM_LOCKED' };
       if (nameTaken(name, pid)) return { ok: false, error: 'NAME_TAKEN' };
-      if (!p) p = players[pid] = { key: hash(key), rating: START_RATING, w: 0, l: 0, d: 0, history: [], created: Date.now() };
-      p.name = name; p.avatar = avatar;
+      if (!p) p = players[pid] = { key: hash(key), rating: START_RATING, w: 0, l: 0, d: 0, history: [], created: Date.now(), coins: Catalog.START_COINS, owned: [] };
+      p.name = name; p.avatar = avatar; p.equip = equip;
       save();
       return { ok: true, profile: p };
     },
+    // Compra un ítem con monedas. Devuelve { ok, profile } o { ok:false, error }.
+    buy(pid, type, id) {
+      const p = players[pid], it = Catalog.find(type, id);
+      if (!p || !it || it.price === 0) return { ok: false, error: 'ITEM_INVALID' };
+      if (p.owned.includes(Catalog.key(type, id))) return { ok: false, error: 'ALREADY_OWNED' };
+      if (p.coins < it.price) return { ok: false, error: 'NOT_ENOUGH_COINS' };
+      p.coins -= it.price; p.owned.push(Catalog.key(type, id));
+      save();
+      return { ok: true, profile: p };
+    },
+    reward(pid, n) { const p = players[pid]; if (p && n > 0) { p.coins += n; save(); } },
     // Anota el resultado de una partida entre dos perfiles. result: 'X' (gana a), 'O' (gana b) o 'D'.
     record(aPid, bPid, result, info) {
       const a = players[aPid], b = players[bPid];

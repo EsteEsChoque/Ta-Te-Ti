@@ -4,6 +4,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { newGame, play, playTimeout, viewFor, shiftBoard } = require('./public/game');
 const { createStore } = require('./profiles');
+const Catalog = require('./public/catalog');
 const store = createStore(process.env.DATA_DIR || path.join(__dirname, 'data'));
 
 const PORT = process.env.PORT || 3000;
@@ -60,7 +61,13 @@ function rate(room, result, abandoned) {
   const { X, O } = room.pids;
   if (!X || !O) return;
   const d = store.record(X, O, result, { mode: room.game.mode, size: room.game.size, abandoned });
-  if (d) { room.delta = { X: d.a, O: d.b }; room.deltaGame = room.game; }
+  if (!d) return;
+  // Monedas: ganar > empatar > perder; si el rival abandonó, quien se queda cobra su premio y quien se va, nada.
+  const R = Catalog.REWARD;
+  const coins = {};
+  for (const sym of SYMS) coins[sym] = abandoned ? (sym === result ? R.opponentLeft : 0) : result === 'D' ? R.draw : sym === result ? R.win : R.loss;
+  for (const sym of SYMS) store.reward(room.pids[sym], coins[sym]);
+  room.delta = { X: d.a, O: d.b }; room.coins = coins; room.deltaGame = room.game;
 }
 // Un lugar está libre si nadie lo ocupa ni lo tiene reservado un jugador desconectado (que puede volver).
 const slotFree = (room, sym) => !room.players[sym] && !room.away[sym];
@@ -110,6 +117,7 @@ function broadcast(room, notices = {}) {
       me: pubOf(room.pids[sym]),
       rival: pubOf(room.pids[otherSym(sym)]),
       delta: room.deltaGame === room.game && room.delta ? room.delta[sym] : null,
+      coins: room.deltaGame === room.game && room.coins ? room.coins[sym] : null,
       isHost: room.hostSym === sym,
       public: room.public,
       timer: room.timerEnds ? { limit: room.game.timeLimit, remainingMs: Math.max(0, room.timerEnds - Date.now()), startsInMs: Math.max(0, (room.startAt || 0) - Date.now()) } : null,
@@ -193,12 +201,18 @@ wss.on('connection', (ws) => {
     if (msg.type === 'saveProfile') {
       if (Date.now() - (ws.lastSave || 0) < 800) return fail(ws, 'TOO_FAST');
       ws.lastSave = Date.now();
-      const r = store.save(msg.pid, msg.key, msg.name, msg.avatar);
+      const r = store.save(msg.pid, msg.key, msg.name, msg.avatar, msg.equip);
       if (!r.ok) return fail(ws, r.error);
       ws.pid = msg.pid;
       if (ws.room && ws.room.pids[ws.symbol] === null) ws.room.pids[ws.symbol] = ws.pid;
       if (ws.room) broadcast(ws.room);
       return send(ws, { type: 'profile', profile: store.own(r.profile), rank: store.rankOf(msg.pid), saved: true });
+    }
+    if (msg.type === 'buy') {           // comprar un ítem del catálogo con monedas
+      if (!ws.pid) return fail(ws, 'PROFILE_INVALID');
+      const r = store.buy(ws.pid, msg.itemType, msg.id);
+      if (!r.ok) return fail(ws, r.error);
+      return send(ws, { type: 'profile', profile: store.own(r.profile), rank: store.rankOf(ws.pid), bought: true });
     }
     if (msg.type === 'leaderboard') return send(ws, { type: 'leaderboard', top: store.leaderboard(20), rank: ws.pid ? store.rankOf(ws.pid) : null, me: pubOf(ws.pid) });
 
@@ -210,7 +224,7 @@ wss.on('connection', (ws) => {
                      players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null, startAt: null,
                      tally: { host: 0, guest: 0, draws: 0 }, counted: null,
                      tokens: { X: makeToken(), O: null }, away: { X: null, O: null },
-                     pids: { X: ws.pid || null, O: null }, delta: null, deltaGame: null };
+                     pids: { X: ws.pid || null, O: null }, delta: null, deltaGame: null, coins: null };
       rooms.set(code, room);
       ws.room = room; ws.symbol = 'X';
       return broadcast(room);

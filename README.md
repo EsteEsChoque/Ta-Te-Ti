@@ -69,8 +69,10 @@ Se configura en `public/ads.js` (objeto `ADS`): `enabled`, `provider` (`'house'`
 - **Efectos de sonido:** sintetizados en `audio.js` (objeto `Sfx`); volumen propio en Ajustes.
 - **Botón "?":** en la partida, muestra la regla del modo en una línea (textos `rule.*` en `i18n.js`).
 
-## Perfiles y ranking
-Cada jugador crea un perfil (nombre de 2 a 14 caracteres, único, y foto: emoji + color o una imagen propia reducida a 64×64). No hay cuentas: el navegador guarda un id y una clave secreta, y el servidor solo guarda el hash de la clave. Los perfiles, el puntaje (Elo, arranca en 1000), el historial (últimas 30) y el ranking se guardan en `data/players.json` (carpeta configurable con `DATA_DIR`). Solo puntúan las partidas online entre dos jugadores con perfil; irse en plena partida cuenta como derrota. **En hostings con disco efímero (Render gratis, etc.) el archivo se pierde al reiniciar**: usá un disco persistente o apuntá `DATA_DIR` a uno. Prueba: `node test-profiles.js`.
+## Perfiles, ranking y tienda
+Cada jugador crea un perfil (nombre de 2 a 14 caracteres, único) y elige su ícono y color. No hay cuentas: el navegador guarda un id y una clave secreta, y el servidor solo guarda el hash de la clave. Perfiles, monedas, inventario, puntaje (Elo, arranca en 1000), historial (últimas 30) y ranking se guardan en `data/players.json` (carpeta configurable con `DATA_DIR`). Solo puntúan las partidas online entre dos jugadores con perfil; irse en plena partida cuenta como derrota. **En hostings con disco efímero (Render gratis, etc.) el archivo se pierde al reiniciar**: usá un disco persistente o apuntá `DATA_DIR` a uno. Prueba: `node test-profiles.js`.
+
+**Monedas y tienda:** se arranca con 50 🪙 y se ganan jugando online con perfil (20 por ganar, 8 por empatar, 5 por perder; 15 si el rival abandona). Con ellas se compran, en la pestaña de tienda del perfil, íconos bloqueados, **marcos** (borde del ícono), **decoraciones del nombre** (símbolos y estilos de texto) y **estandartes** (cinta de color detrás del nombre). Todo se ve también en el ranking y en la partida. El servidor valida cada compra y cada ítem equipado. El catálogo y los precios están en `public/catalog.js`, y las recompensas en `REWARD` del mismo archivo.
 
 ## Chat rápido
 En partidas online aparece el botón 💬: 8 frases y 12 emojis predefinidos (sin texto libre, así no hay insultos ni spam), traducidos al idioma de quien los recibe. El servidor solo reenvía ids de una lista fija y limita el ritmo (1 cada 0,6 s). Se puede silenciar al rival desde el mismo panel.

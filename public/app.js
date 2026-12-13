@@ -632,7 +632,7 @@ function render(state) {
   $('helpBtn').setAttribute('aria-label', t('rules.title'));
   const tl = state.tally, total = tl ? tl.me + tl.rival + tl.draws : 0;
   const [n1, n2] = local && !aiMode ? ['X', 'O'] : [t('tally.you'), t(local ? 'tally.machine' : 'tally.rival')];
-  const dl = !local && typeof state.delta === 'number' ? t('prof.delta', { d: signed(state.delta) }) : '';
+  const dl = !local && typeof state.delta === 'number' ? t('prof.delta', { d: signed(state.delta) }) + (state.coins ? ` · +${state.coins} 🪙` : '') : '';
   $('tally').textContent = [total ? `${n1} ${tl.me} · ${t('tally.draws')} ${tl.draws} · ${n2} ${tl.rival}` : '', dl].filter(Boolean).join(' · ');
   if (window.Profile) Profile.names(local ? null : state);
   if (window.Chat) Chat.toggle(!local && opponentConnected);

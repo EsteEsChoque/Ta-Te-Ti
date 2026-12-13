@@ -53,7 +53,7 @@ Uno a cada lado del tablero (en pantallas chicas, arriba en las esquinas). Los P
 - public/i18n.js -> traducciones (para agregar un idioma, copiá un bloque y sumalo a LANGS)
 - public/audio.js (música) y public/bg.js (fondo animado)
 - public/stage.js + public/sprites.js (personajes)
-- tests: `node test-game.js && node test.js && node test-rooms.js && node test-ai.js && node test-profiles.js` (`test-helpers.js` tiene las utilidades comunes de las pruebas con servidor)
+- tests: `node test-game.js && node test.js && node test-rooms.js && node test-ai.js && node test-profiles.js && node test-i18n.js` (`test-helpers.js` tiene las utilidades comunes de las pruebas con servidor)
 
 ## Si algo no responde
 - Cerrá el servidor viejo (Ctrl+C) y volvé a correr `npm start` después de reemplazar los archivos.

@@ -2,11 +2,12 @@
 const WebSocket = require('ws');
 const assert = require('assert');
 const { spawn } = require('child_process');
-const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: 3470 } });
+const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT: 3470, AWAY_MS: 900 } });
 const wait = (ms = 80) => new Promise(r => setTimeout(r, ms));
 const mk = () => new Promise(r => { const w = new WebSocket('ws://localhost:3470'); w.msgs = []; w.on('message', d => w.msgs.push(JSON.parse(d))); w.on('open', () => r(w)); });
 const last = (w, type) => [...w.msgs].reverse().find(m => !type || m.type === type);
 const tx = (w, m) => w.send(JSON.stringify(m));
+const bye = (w) => { tx(w, { type: 'leave' }); w.close(); };   // salir a propósito (sin reserva de lugar)
 
 setTimeout(async () => {
   const host = await mk(), guest = await mk(), viewer = await mk(), late = await mk();
@@ -52,7 +53,7 @@ setTimeout(async () => {
   assert.strictEqual(last(host, 'state').game.subs[4][0], 'X');
 
   // El host abandona: el invitado recibe aviso, pasa a ser host y la sala vuelve a estar abierta
-  host.close(); await wait();
+  bye(host); await wait();
   st = last(guest, 'state');
   assert.strictEqual(st.notice, 'RIVAL_LEFT');
   assert.strictEqual(st.isHost, true); assert.strictEqual(st.opponentConnected, false);
@@ -83,7 +84,7 @@ setTimeout(async () => {
   tx(c, { type: 'move', index: free }); await wait();                 // O juega a tiempo: se limpia la marca
   ts = last(a, 'state'); assert.strictEqual(ts.game.timedOut, null); assert.strictEqual(ts.game.turn, 'X');
   // si alguien sale, el reloj se detiene
-  c.close(); await wait();
+  bye(c); await wait();
   ts = last(a, 'state'); assert.strictEqual(ts.timer, null);
   assert.strictEqual(ts.game.board.filter(Boolean).length, 0, 'la sala se reinicia al irse el rival');
   await wait(1500);
@@ -129,8 +130,44 @@ setTimeout(async () => {
   assert.strictEqual(last(sh, 'state').game.board[0], 'X');
   for (const [w, i] of [[sh, 3], [sg, 1], [sh, 4], [sg, 8], [sh, 5]]) { tx(w, { type: 'move', index: i }); await wait(); }   // gana el anfitrión (O)
   assert.deepStrictEqual(last(sh, 'state').tally, { me: 2, rival: 0, draws: 0 });
-  sg.close(); await wait();
+  bye(sg); await wait();
   assert.deepStrictEqual(last(sh, 'state').tally, { me: 0, rival: 0, draws: 0 }, 'rival nuevo: marcador en cero');
+
+  // --- Reconexión: una conexión caída reserva el lugar; volver con el token retoma la misma partida ---
+  const rh = await mk(), rg = await mk();
+  tx(rh, { type: 'create', mode: 'classic', size: 3 }); await wait();
+  const rcode = last(rh, 'state').code; const htoken = last(rh, 'state').token;
+  tx(rg, { type: 'join', code: rcode }); await wait();
+  const gtoken = last(rg, 'state').token;
+  assert.ok(htoken && gtoken && htoken !== gtoken, 'cada jugador recibe su token');
+  tx(rh, { type: 'move', index: 4 }); await wait();
+  rg.terminate(); await wait();                                           // se cae la conexión del invitado
+  let rs = last(rh, 'state');
+  assert.strictEqual(rs.opponentConnected, false); assert.ok(rs.awayMs > 0 && rs.awayMs <= 900, 'se espera a que vuelva');
+  tx(viewer, { type: 'list' }); await wait();
+  assert.ok(!last(viewer, 'rooms').rooms.some((r) => r.code === rcode), 'el lugar reservado no aparece como libre');
+  tx(late, { type: 'join', code: rcode }); await wait();
+  assert.strictEqual(last(late, 'error').error, 'ROOM_FULL');
+  tx(rh, { type: 'reconfig', mode: 'classic', size: 3 }); await wait();
+  assert.strictEqual(last(rh, 'error').error, 'RIVAL_AWAY');
+  const rg2 = await mk();
+  tx(rg2, { type: 'resume', code: rcode, token: 'inventado' }); await wait();
+  assert.strictEqual(last(rg2, 'error').error, 'RESUME_FAILED');
+  tx(rg2, { type: 'resume', code: rcode, token: gtoken }); await wait();
+  assert.strictEqual(last(rg2, 'state').you, 'O'); assert.strictEqual(last(rg2, 'state').game.board[4], 'X', 'la partida sigue donde estaba');
+  assert.strictEqual(last(rh, 'state').opponentConnected, true); assert.strictEqual(last(rh, 'state').notice, 'RIVAL_BACK');
+  tx(rg2, { type: 'move', index: 0 }); await wait();
+  assert.strictEqual(last(rh, 'state').game.board[0], 'O');
+  // si no vuelve a tiempo, el lugar se libera y el que queda sigue como anfitrión
+  rg2.terminate(); await wait(1300);
+  rs = last(rh, 'state');
+  assert.strictEqual(rs.notice, 'RIVAL_LEFT'); assert.strictEqual(rs.awayMs, 0); assert.strictEqual(rs.game.board.filter(Boolean).length, 0);
+  const rg3 = await mk(); tx(rg3, { type: 'resume', code: rcode, token: gtoken }); await wait();
+  assert.strictEqual(last(rg3, 'error').error, 'RESUME_FAILED', 'token vencido');
+  // salir a propósito libera el lugar de inmediato
+  tx(rg3, { type: 'join', code: rcode }); await wait();
+  bye(rg3); await wait();
+  assert.strictEqual(last(rh, 'state').notice, 'RIVAL_LEFT'); assert.strictEqual(last(rh, 'state').awayMs, 0);
 
   console.log('SALAS OK');
   srv.kill(); process.exit(0);

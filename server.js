@@ -45,7 +45,11 @@ function settle(room) {
   if (g.draw) room.tally.draws++;
   else room.tally[g.winner === room.hostSym ? 'host' : 'guest']++;
 }
-const isOpen = (room) => !room.players.X || !room.players.O;
+// Un lugar está libre si nadie lo ocupa ni lo tiene reservado un jugador desconectado (que puede volver).
+const slotFree = (room, sym) => !room.players[sym] && !room.away[sym];
+const isOpen = (room) => slotFree(room, 'X') || slotFree(room, 'O');
+const makeToken = () => require('crypto').randomBytes(12).toString('hex');
+const AWAY_MS = Number(process.env.AWAY_MS) || 60000;   // tiempo que se espera a que un jugador desconectado vuelva
 
 // ---- Tiempo por turno: lo controla el servidor (el cliente solo muestra la cuenta regresiva) ----
 const COUNTDOWN_MS = 3200; // cuenta regresiva 3-2-1-OX antes de la primera jugada de una partida con tiempo
@@ -84,6 +88,8 @@ function broadcast(room, notices = {}) {
       code: room.code,
       game: viewFor(room.game, sym), // sin la info oculta del rival (minas)
       opponentConnected: !!room.players[otherSym(sym)],
+      awayMs: room.away[otherSym(sym)] ? Math.max(0, room.away[otherSym(sym)].endsAt - Date.now()) : 0,
+      token: room.tokens[sym],
       isHost: room.hostSym === sym,
       public: room.public,
       timer: room.timerEnds ? { limit: room.game.timeLimit, remainingMs: Math.max(0, room.timerEnds - Date.now()), startsInMs: Math.max(0, (room.startAt || 0) - Date.now()) } : null,
@@ -102,22 +108,43 @@ function openRooms() {
     .map((r) => ({ code: r.code, mode: r.config.mode, size: r.config.size, time: r.config.time, winLen: r.game.winLen }));
 }
 
-function leaveRoom(ws) {
-  const room = ws.room;
-  if (!room) return;
-  room.players[ws.symbol] = null;
-  ws.room = null;
-  const left = ws.symbol;
-  ws.symbol = null;
-  const remaining = otherSym(left);
+// Quita definitivamente a un jugador (salió a propósito o venció su espera de reconexión).
+function removeSeat(room, left) {
+  room.players[left] = null;
+  room.tokens[left] = null;
+  if (room.away[left]) { clearTimeout(room.away[left].timer); room.away[left] = null; }
   clearTimer(room);
-  if (!room.players[remaining]) return void rooms.delete(room.code);
+  const remaining = otherSym(left);
+  if (!room.players[remaining] && !room.away[remaining]) return void rooms.delete(room.code);
   // El que queda pasa a ser host (si no lo era) y la sala se reinicia, abierta a otro rival.
   room.hostSym = remaining;
   room.game = newGame(room.config);
   room.rematch.clear();
   room.tally = { host: 0, guest: 0, draws: 0 };   // rival nuevo: marcador en cero
   broadcast(room, { [remaining]: 'RIVAL_LEFT' });
+}
+
+function leaveRoom(ws) {
+  const room = ws.room;
+  if (!room) return;
+  const left = ws.symbol;
+  ws.room = null;
+  ws.symbol = null;
+  removeSeat(room, left);
+}
+
+// Conexión caída sin avisar (cerró la pestaña, se cortó internet): se reserva el lugar un rato.
+function dropConnection(ws) {
+  const room = ws.room;
+  if (!room) return;
+  const sym = ws.symbol;
+  ws.room = null;
+  ws.symbol = null;
+  if (room.players[sym] !== ws) return;
+  room.players[sym] = null;
+  clearTimer(room);
+  room.away[sym] = { endsAt: Date.now() + AWAY_MS, timer: setTimeout(() => removeSeat(room, sym), AWAY_MS) };
+  broadcast(room);
 }
 
 wss.on('connection', (ws) => {
@@ -136,18 +163,35 @@ wss.on('connection', (ws) => {
       const config = { mode: game.mode, size: game.size, time: game.timeLimit };
       const room = { code, config, public: msg.public !== false, hostSym: 'X',
                      players: { X: ws, O: null }, game, rematch: new Set(), timer: null, timerEnds: null, startAt: null,
-                     tally: { host: 0, guest: 0, draws: 0 }, counted: null };
+                     tally: { host: 0, guest: 0, draws: 0 }, counted: null,
+                     tokens: { X: makeToken(), O: null }, away: { X: null, O: null } };
       rooms.set(code, room);
       ws.room = room; ws.symbol = 'X';
       return broadcast(room);
+    }
+
+    // Volver a la partida tras una desconexión, con el código y el token guardados por el cliente.
+    if (msg.type === 'resume' && !ws.room) {
+      const room = rooms.get(String(msg.code || '').replace(/\s/g, '').toUpperCase());
+      const sym = room && msg.token && ['X', 'O'].find((x) => room.tokens[x] === msg.token);
+      if (!sym) return send(ws, { type: 'error', error: 'RESUME_FAILED' });
+      const old = room.players[sym];
+      if (old && old !== ws) { old.room = null; old.symbol = null; old.close(); }   // la misma sesión abierta en otro lado
+      if (room.away[sym]) { clearTimeout(room.away[sym].timer); room.away[sym] = null; }
+      room.players[sym] = ws;
+      ws.room = room; ws.symbol = sym;
+      armTimer(room);
+      const other = otherSym(sym);
+      return broadcast(room, room.players[other] ? { [other]: 'RIVAL_BACK' } : {});
     }
 
     if (msg.type === 'join' && !ws.room) {
       const room = rooms.get(String(msg.code || '').replace(/\s/g, '').toUpperCase());
       if (!room) return send(ws, { type: 'error', error: 'ROOM_NOT_FOUND' });
       if (!isOpen(room)) return send(ws, { type: 'error', error: 'ROOM_FULL' });
-      const free = !room.players.X ? 'X' : 'O';
+      const free = slotFree(room, 'X') ? 'X' : 'O';
       room.players[free] = ws;
+      room.tokens[free] = makeToken();
       ws.room = room; ws.symbol = free;
       armTimer(room);
       return broadcast(room);
@@ -155,6 +199,8 @@ wss.on('connection', (ws) => {
 
     const room = ws.room;
     if (!room) return;
+
+    if (msg.type === 'leave') return leaveRoom(ws);   // salir a propósito: no se reserva el lugar
 
     if (msg.type === 'move') {
       if (!room.players.X || !room.players.O) return send(ws, { type: 'error', error: 'WAIT_OPPONENT' });
@@ -186,6 +232,7 @@ wss.on('connection', (ws) => {
         if (X) X.symbol = 'O';
         if (O) O.symbol = 'X';
         room.hostSym = otherSym(room.hostSym);
+        room.tokens = { X: room.tokens.O, O: room.tokens.X };
         armTimer(room);
         return broadcast(room, { X: 'SWAPPED', O: 'SWAPPED' });
       }
@@ -195,6 +242,7 @@ wss.on('connection', (ws) => {
     // Solo el host, y solo si la partida terminó o aún no hay rival: cambiar modo/tamaño.
     if (msg.type === 'reconfig') {
       if (room.hostSym !== ws.symbol) return send(ws, { type: 'error', error: 'HOST_ONLY' });
+      if (room.away[otherSym(ws.symbol)]) return send(ws, { type: 'error', error: 'RIVAL_AWAY' });   // el rival puede volver
       const over = room.game.winner || room.game.draw;
       if (!over && room.players.X && room.players.O) return send(ws, { type: 'error', error: 'WAIT_GAME_END' });
       const game = newGame(cfgFrom(msg));
@@ -207,7 +255,7 @@ wss.on('connection', (ws) => {
     }
   });
 
-  ws.on('close', () => leaveRoom(ws));
+  ws.on('close', () => dropConnection(ws));
 });
 
 server.listen(PORT, () => console.log(`Tateti en http://localhost:${PORT}`));

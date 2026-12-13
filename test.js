@@ -44,7 +44,7 @@ setTimeout(async () => {
   assert.strictEqual(last(c).error, 'ROOM_FULL');
 
   // desconexión de a (ahora O): b queda esperando y un nuevo jugador toma el lugar libre
-  a.close(); await wait();
+  a.send(JSON.stringify({ type: 'leave' })); a.close(); await wait();
   assert.strictEqual(last(b).opponentConnected, false);
   c.send(JSON.stringify({ type: 'join', code })); await wait();
   assert.strictEqual(last(c).you, 'O');

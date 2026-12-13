@@ -11,7 +11,7 @@
     'back': ['← Volver', '← Back', '← Voltar', '← Retour'],
 
     'setup.size': ['Tamaño', 'Size', 'Tamanho', 'Taille'],
-    'setup.mode': ['Modo', 'Mode', 'Modo', 'Mode'],
+    'setup.mode': ['Modo (podés combinar)', 'Mode (you can combine)', 'Modo (pode combinar)', 'Mode (combinables)'],
     'setup.time': ['Tiempo por turno', 'Time per turn', 'Tempo por turno', 'Temps par tour'],
     'setup.ai': ['Dificultad de la máquina', 'Machine difficulty', 'Dificuldade da máquina', 'Difficulté de la machine'],
     'setup.timeHint': ['Si se acaba el tiempo, se juega una casilla al azar por vos.', 'If time runs out, a random cell is played for you.', 'Se o tempo acabar, uma casa aleatória é jogada por você.', 'Si le temps est écoulé, une case au hasard est jouée à votre place.'],
@@ -85,6 +85,7 @@
     'room.ai': ['Jugar contra la máquina', 'Vs. the machine', 'Contra a máquina', 'Contre la machine'],
 
     'status.waitCode': ['Esperando oponente… compartí el código', 'Waiting for opponent… share the code', 'Aguardando oponente… compartilhe o código', 'En attente d\'un adversaire… partagez le code'],
+    'status.rivalAway': ['Tu rival se desconectó… esperando que vuelva ({n} s)', 'Your rival disconnected… waiting for them to return ({n}s)', 'Seu rival desconectou… esperando ele voltar ({n} s)', 'Votre adversaire s\'est déconnecté… en attente de son retour ({n} s)'],
     'status.waitPublic': ['Esperando oponente… compartí el código o esperá a que alguien se una', 'Waiting for opponent… share the code or wait for someone to join', 'Aguardando oponente… compartilhe o código ou espere alguém entrar', 'En attente d\'un adversaire… partagez le code ou attendez qu\'on vous rejoigne'],
     'status.won': ['¡Ganaste! 🎉', 'You won! 🎉', 'Você ganhou! 🎉', 'Vous avez gagné ! 🎉'],
     'status.wonCount': ['¡Ganaste por más tableros ({x}–{o})! 🎉', 'You won with more boards ({x}–{o})! 🎉', 'Você ganhou por mais tabuleiros ({x}–{o})! 🎉', 'Vous avez gagné avec plus de grilles ({x}–{o}) ! 🎉'],
@@ -175,9 +176,13 @@
 
     'notice.HOST_CHANGED': ['El host cambió la partida.', 'The host changed the game.', 'O host mudou a partida.', 'L\'hôte a changé la partie.'],
     'notice.RIVAL_LEFT': ['Tu rival salió de la partida. Esperando otro oponente…', 'Your rival left the game. Waiting for another opponent…', 'Seu rival saiu da partida. Aguardando outro oponente…', 'Votre adversaire a quitté la partie. En attente d\'un autre adversaire…'],
+    'notice.RIVAL_BACK': ['Tu rival volvió a la partida.', 'Your rival is back in the game.', 'Seu rival voltou à partida.', 'Votre adversaire est de retour.'],
 
     'net.file': ['Para jugar online abrí http://localhost:3000 con el servidor corriendo (npm start), no el archivo index.html. El modo local sí funciona acá.', 'To play online open http://localhost:3000 with the server running (npm start), not the index.html file. Local mode does work here.', 'Para jogar online abra http://localhost:3000 com o servidor rodando (npm start), não o arquivo index.html. O modo local funciona aqui.', 'Pour jouer en ligne, ouvrez http://localhost:3000 avec le serveur lancé (npm start), pas le fichier index.html. Le mode local fonctionne ici.'],
     'net.lost': ['Se perdió la conexión con el servidor.', 'Lost connection to the server.', 'A conexão com o servidor foi perdida.', 'Connexion au serveur perdue.'],
+    'err.RIVAL_AWAY': ['Tu rival está desconectado: esperá a que vuelva.', 'Your rival is disconnected: wait for them to return.', 'Seu rival está desconectado: espere ele voltar.', 'Votre adversaire est déconnecté : attendez son retour.'],
+    'err.RESUME_FAILED': ['Esa partida ya no está disponible.', 'That game is no longer available.', 'Essa partida não está mais disponível.', 'Cette partie n\'est plus disponible.'],
+    'net.resuming': ['Reconectando a tu partida…', 'Reconnecting to your game…', 'Reconectando à sua partida…', 'Reconnexion à votre partie…'],
     'net.fail': ['No se pudo conectar al servidor.', 'Could not connect to the server.', 'Não foi possível conectar ao servidor.', 'Impossible de se connecter au serveur.'],
     'net.generic': ['Error: {m} — probá recargar con Ctrl+F5', 'Error: {m} — try reloading with Ctrl+F5', 'Erro: {m} — tente recarregar com Ctrl+F5', 'Erreur : {m} — essayez de recharger avec Ctrl+F5'],
     'net.nogame': ['No se pudo cargar game.js. Reiniciá el servidor (Ctrl+C y npm start) y recargá con Ctrl+F5.', 'Could not load game.js. Restart the server (Ctrl+C and npm start) and reload with Ctrl+F5.', 'Não foi possível carregar o game.js. Reinicie o servidor (Ctrl+C e npm start) e recarregue com Ctrl+F5.', 'Impossible de charger game.js. Redémarrez le serveur (Ctrl+C puis npm start) et rechargez avec Ctrl+F5.'],

@@ -14,6 +14,8 @@ Abrí http://localhost:3000. Desde el inicio podés:
 Para probar online solo, abrí dos pestañas. Si cambiás el código del servidor, reinicialo (Ctrl+C y `npm start`).
 
 ## Modos
+Los modos **límite, mina, bloques, terremoto y fuego se pueden combinar** (cualquier subconjunto, p. ej. `limit+fire`); **clásico y gravedad** van solos. Cada botón de extra (mina/bloque/fuego) es independiente y se puede usar en la misma jugada.
+
 - Clásico: elegís una casilla.
 - Gravedad: elegís una columna y la pieza cae.
 - Piezas limitadas: máximo (tamaño + 1) piezas por jugador; al poner una más, desaparece tu más vieja.
@@ -64,3 +66,6 @@ Se configura en `public/ads.js` (objeto `ADS`): `enabled`, `provider` (`'house'`
 - **Marcador de la sesión:** victorias / empates / derrotas contra el mismo rival. Se reinicia al entrar un rival nuevo o al volver al menú.
 - **Efectos de sonido:** sintetizados en `audio.js` (objeto `Sfx`); volumen propio en Ajustes.
 - **Botón "?":** en la partida, muestra la regla del modo en una línea (textos `rule.*` en `i18n.js`).
+
+## Reconexión
+Si un jugador pierde la conexión o cierra/recarga la página en plena partida online, el servidor le reserva el lugar 60 s (`AWAY_MS` en `server.js`) y el rival ve "esperando que vuelva". Al volver (la página lo reintenta sola) retoma la misma partida con un token guardado en esa pestaña. Si usa "Abandonar", el lugar se libera de inmediato.

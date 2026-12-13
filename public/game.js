@@ -19,7 +19,9 @@
 (function () {
 'use strict';
 
-const MODES = ['classic', 'gravity', 'limit', 'mine', 'blocks', 'earthquake', 'fire'];
+const BASE_MODES = ['classic', 'gravity'];                                  // se juegan solos
+const MODIFIERS = ['limit', 'mine', 'blocks', 'earthquake', 'fire'];         // se pueden combinar entre sí
+const MODES = [...BASE_MODES, ...MODIFIERS];
 const SIZES = [3, 4, 5];
 const TIMES = [0, 1, 2, 3, 4, 5];
 const AI_DIFFS = ['easy', 'normal', 'impossible'];
@@ -41,6 +43,15 @@ function blockConfigFor(game) {
   if (game.gridSize >= 5) return { cooldown: 2, life: 4 };
   return { cooldown: BLOCK_COOLDOWN_TURNS, life: BLOCK_LIFE_TURNS };
 }
+
+// Modos de una partida: 'limit+mine', ['limit','mine'] o un modo suelto. Clásico y gravedad van solos; sin nada válido, clásico.
+function normModes(raw) {
+  const list = (Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split('+')).map((m) => (m === 'super' ? 'classic' : m));
+  if (list.includes('gravity')) return ['gravity'];
+  const mods = MODIFIERS.filter((m) => list.includes(m));
+  return mods.length ? mods : ['classic'];
+}
+const has = (g, m) => g.modes.includes(m);
 
 const winLenFor = (size) => (size === 5 ? 4 : size);
 const other = (s) => (s === 'X' ? 'O' : 'X');
@@ -122,12 +133,12 @@ function allPositions(g, dir) {
 // ---------- Partida nueva ----------
 function newGame(config = {}) {
   const isSuper = config.size === 'super' || config.boardType === 'super' || config.mode === 'super';
-  const rawMode = config.mode === 'super' ? 'classic' : config.mode;
-  const mode = MODES.includes(rawMode) ? rawMode : 'classic';
+  const modes = normModes(config.modes || config.mode);
+  const mode = modes.join('+');
   const gridSize = isSuper ? 3 : (SIZES.includes(config.size) ? config.size : 3);
 
   const g = {
-    mode, isSuper,
+    mode, modes, isSuper,
     size: isSuper ? 'super' : gridSize,
     gridSize,
     winLen: winLenFor(gridSize),
@@ -146,8 +157,8 @@ function newGame(config = {}) {
     g.board = Array(gridSize * gridSize).fill(null);
   }
 
-  if (mode === 'limit') { g.limit = gridSize + 1; g.order = { X: [], O: [] }; }
-  if (mode === 'blocks') {
+  if (modes.includes('limit')) { g.limit = gridSize + 1; g.order = { X: [], O: [] }; }
+  if (modes.includes('blocks')) {
     const bCfg = blockConfigFor(g);
     g.blocks = [];
     g.blockReady = { X: true, O: true };
@@ -155,14 +166,14 @@ function newGame(config = {}) {
     g.blockCooldownMax = bCfg.cooldown;
     g.blockLife = bCfg.life;
   }
-  if (mode === 'earthquake') {
+  if (modes.includes('earthquake')) {
     g.moveCount = 0;
     g.shiftCooldown = { X: 0, O: 0 };
     g.shiftReady = { X: false, O: false };
     g._shiftedThisTurn = false;
   }
-  if (mode === 'fire') { g.burning = []; g.fireCd = { X: 0, O: 0 }; }
-  if (mode === 'mine') {
+  if (modes.includes('fire')) { g.burning = []; g.fireCd = { X: 0, O: 0 }; }
+  if (modes.includes('mine')) {
     g.mines = { X: null, O: null };
     g.minesLeft = { X: true, O: true };
     if (isSuper) { g.mineCooldown = { X: 0, O: 0 }; g.mineCooldownMax = SUPER_MINE_COOLDOWN_TURNS; }
@@ -202,7 +213,7 @@ function checkGridEnd(game, symbol) {
 }
 
 function tickSuperMineCooldown(game, symbol, placedMineThisTurn) {
-  if (!game.isSuper || game.mode !== 'mine' || placedMineThisTurn) return;
+  if (!game.isSuper || !has(game, 'mine') || placedMineThisTurn) return;
   if (!game.mineCooldown) game.mineCooldown = { X: 0, O: 0 };
   if (!game.minesLeft[symbol] && game.mineCooldown[symbol] > 0 && --game.mineCooldown[symbol] === 0) {
     game.minesLeft[symbol] = true;
@@ -220,7 +231,7 @@ function ensureBlockState(game) {
 }
 
 function stepBlocks(game, symbol, placedBlockThisTurn) {
-  if (game.mode !== 'blocks') return false;
+  if (!has(game, 'blocks')) return false;
   ensureBlockState(game);
   let changed = false;
 
@@ -257,13 +268,16 @@ function stepFire(game, symbol, ignitePos) {
   game.burning = game.burning.filter((f) => {
     if (--f.turnsLeft > 0) return true;
     setCell(game, game.isSuper ? f : f.index, null);
+    if (game.order) for (const sym of ['X', 'O']) game.order[sym] = game.order[sym].filter((p) => !samePos(asObj(p), f));   // modo piezas limitadas
     burned = true;
     return false;
   });
   if (ignitePos !== null) {
-    game.burning.push({ ...asObj(ignitePos), turnsLeft: FIRE_BURN_TURNS });
     game.fireCd[symbol] = FIRE_EVERY_TURNS - 1;
-    game.lastEvent = { type: 'ignite', ...asObj(ignitePos), victim: other(symbol) };
+    if (getCell(game, ignitePos) === other(symbol)) {      // (puede haber desaparecido en esta misma jugada, p. ej. por piezas limitadas)
+      game.burning.push({ ...asObj(ignitePos), turnsLeft: FIRE_BURN_TURNS });
+      game.lastEvent = { type: 'ignite', ...asObj(ignitePos), victim: other(symbol) };
+    }
   } else {
     if (game.fireCd[symbol] > 0) game.fireCd[symbol]--;
     if (burned) game.lastEvent = { type: 'burned' };
@@ -277,7 +291,7 @@ function ensureShiftState(game) {
 }
 
 function canShiftNow(game, symbol) {
-  if (game.mode !== 'earthquake') return false;
+  if (!has(game, 'earthquake')) return false;
   ensureShiftState(game);
   return game.shiftCooldown[symbol] === 0 && !!game.shiftReady[symbol] && !game._shiftedThisTurn;
 }
@@ -343,7 +357,7 @@ function applyShift(game, dir, symbol = null) {
 function shiftBoard(game, symbol, dir) {
   if (game.winner || game.draw) return err('GAME_OVER');
   if (symbol !== game.turn) return err('NOT_YOUR_TURN');
-  if (game.mode !== 'earthquake') return err('SHIFT_UNAVAILABLE');
+  if (!has(game, 'earthquake')) return err('SHIFT_UNAVAILABLE');
   if (!EARTHQUAKE_DIRS.includes(dir)) return err('INVALID_DIR');
   if (game._shiftedThisTurn) return err('SHIFT_ALREADY_USED');
   if (!canShiftNow(game, symbol)) return err('SHIFT_COOLDOWN');
@@ -357,7 +371,7 @@ function shiftBoard(game, symbol, dir) {
 }
 
 function advanceEarthquakeCycle(game, symbol) {
-  if (game.mode !== 'earthquake') return;
+  if (!has(game, 'earthquake')) return;
   ensureShiftState(game);
 
   const alreadyShifted = !!game._shiftedThisTurn;
@@ -399,7 +413,7 @@ function playMove(game, symbol, a) {
 
   const cells = sup ? game.subs[b] : game.board;
   let idx = a.index;
-  if (game.mode === 'gravity') {
+  if (has(game, 'gravity')) {
     idx = dropIndex(cells, n, idx);
     if (idx < 0) return err('COLUMN_FULL');
   } else if (cells[idx]) {
@@ -410,30 +424,31 @@ function playMove(game, symbol, a) {
 
   // Mina opcional junto a la jugada. En super puede ser { board, index } o solo un índice (mismo subtablero).
   let minePos = null;
-  if (game.mode === 'mine' && a.mine != null) {
+  if (has(game, 'mine') && a.mine != null) {
     if (!game.minesLeft[symbol]) return err('MINE_USED');
     const m = sup && !isObj(a.mine) ? { board: b, index: a.mine } : a.mine;
     const valid = sup ? isObj(m) && isIdx(m.board, 9) && isIdx(m.index, 9) : isIdx(m, n * n);
-    if (!valid || getCell(game, m)) return err('MINE_INVALID');
+    if (!valid || getCell(game, m) || isBlocked(game, m)) return err('MINE_INVALID');
     if (samePos(m, pos)) return err('MINE_SAME_CELL');
     minePos = sup ? { board: m.board, index: m.index } : m;
   }
 
   // Bloqueo opcional junto a la jugada (mismo formato que mina: { board, index } en super o índice en grilla).
   let blockPos = null;
-  if (game.mode === 'blocks' && a.block != null) {
+  if (has(game, 'blocks') && a.block != null) {
     ensureBlockState(game);
     if (!game.blockReady[symbol] || game.blockCooldown[symbol] > 0) return err('BLOCK_COOLDOWN');
     const blk = sup && !isObj(a.block) ? { board: b, index: a.block } : a.block;
     const valid = sup ? isObj(blk) && isIdx(blk.board, 9) && isIdx(blk.index, 9) : isIdx(blk, n * n);
     if (!valid || getCell(game, blk) || isBlocked(game, blk)) return err('BLOCK_INVALID');
     if (samePos(blk, pos)) return err('BLOCK_SAME_CELL');
+    if (samePos(blk, minePos) || (game.mines && samePos(game.mines[symbol], blk))) return err('BLOCK_INVALID');   // no tapar tu propia mina
     blockPos = sup ? { board: blk.board, index: blk.index } : blk;
   }
 
   // Fuego opcional junto a la jugada: apunta a una ficha rival que todavía no se esté quemando.
   let ignitePos = null;
-  if (game.mode === 'fire' && a.ignite != null) {
+  if (has(game, 'fire') && a.ignite != null) {
     if (game.fireCd[symbol] > 0) return err('FIRE_COOLDOWN');
     const t = a.ignite;
     const valid = sup ? isObj(t) && isIdx(t.board, 9) && isIdx(t.index, 9) : isIdx(t, n * n);
@@ -441,12 +456,12 @@ function playMove(game, symbol, a) {
     ignitePos = sup ? { board: t.board, index: t.index } : t;
   }
 
-  const keepEarthquakeEvent = game.mode === 'earthquake' && game._shiftedThisTurn && game.lastEvent && game.lastEvent.type === 'earthquake';
+  const keepEarthquakeEvent = has(game, 'earthquake') && game._shiftedThisTurn && game.lastEvent && game.lastEvent.type === 'earthquake';
   if (!keepEarthquakeEvent) game.lastEvent = null;
   game.lastMove = pos;
   let exploded = false;
 
-  if (game.mode === 'mine') {
+  if (has(game, 'mine')) {
     if (samePos(game.mines[opp], pos)) {
       game.mines[opp] = null;
       game.lastEvent = { type: 'explosion', ...(sup ? { board: b } : {}), index: idx, victim: symbol };
@@ -467,28 +482,32 @@ function playMove(game, symbol, a) {
 
   const nextActive = () => { if (sup) game.active = game.subWinner[idx] ? null : idx; };
   if (exploded) {
-    if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol);
-    if (game.mode === 'blocks') stepBlocks(game, symbol, false);
-    if (game.mode === 'fire') stepFire(game, symbol, ignitePos);
+    if (has(game, 'earthquake')) advanceEarthquakeCycle(game, symbol);
+    if (has(game, 'blocks')) stepBlocks(game, symbol, false);
+    if (has(game, 'fire')) stepFire(game, symbol, ignitePos);
     game.turn = opp;
     nextActive();
     return OK;
   }
 
   setCell(game, pos, symbol);
-  if (game.mode === 'limit') {
+  if (has(game, 'limit')) {
     game.order[symbol].push(pos);
-    if (game.order[symbol].length > game.limit) setCell(game, game.order[symbol].shift(), null);
+    if (game.order[symbol].length > game.limit) {
+      const old = game.order[symbol].shift();
+      setCell(game, old, null);
+      if (game.burning) game.burning = game.burning.filter((f) => !samePos(f, asObj(old)));   // si ardía, ya no hay nada que quemar
+    }
   }
-  if (game.mode === 'earthquake') advanceEarthquakeCycle(game, symbol);
-  if (game.mode === 'fire') stepFire(game, symbol, ignitePos);
+  if (has(game, 'earthquake')) advanceEarthquakeCycle(game, symbol);
+  if (has(game, 'fire')) stepFire(game, symbol, ignitePos);
 
   const ended = sup ? recomputeSuperWinners(game) : checkGridEnd(game, symbol);
   if (blockPos !== null && !ended) {
     ensureBlockState(game);
     game.blocks.push({ ...asObj(blockPos), turnsLeft: game.blockLife });
   }
-  if (game.mode === 'blocks') {
+  if (has(game, 'blocks')) {
     stepBlocks(game, symbol, blockPos !== null);
   }
 
@@ -546,7 +565,7 @@ function legalMoves(game) {
   for (const b of boards) {
     const cells = sup ? game.subs[b] : game.board;
     const mv = (index) => (sup ? { board: b, index } : { index });
-    if (game.mode === 'gravity') range(n).forEach((col) => { if (cells[col] === null) moves.push(mv(col)); });
+    if (has(game, 'gravity')) range(n).forEach((col) => { if (cells[col] === null) moves.push(mv(col)); });
     else cells.forEach((v, i) => { if (v === null && !isBlocked(game, makePos(game, b, i))) moves.push(mv(i)); });
   }
   return moves;
@@ -614,7 +633,7 @@ function simulate(game, sym, m, forceTurn) {
 
 // En modo fuego la máquina, si puede, prende una ficha rival al azar (la mitad de las veces).
 function withFire(game, symbol, move) {
-  if (!move || game.mode !== 'fire' || game.fireCd[symbol] > 0 || Math.random() < 0.5) return move;
+  if (!move || !has(game, 'fire') || game.fireCd[symbol] > 0 || Math.random() < 0.5) return move;
   const targets = range(game.isSuper ? 81 : game.board.length)
     .map((k) => (game.isSuper ? { board: Math.floor(k / 9), index: k % 9 } : k))
     .filter((p) => getCell(game, p) === other(symbol) && !isBurning(game, p));
@@ -631,7 +650,7 @@ function chooseBaseMove(game, symbol, difficulty) {
   if (!moves.length) return null;
 
   // Nunca pisar la propia mina (si hay alternativa).
-  const ownMine = game.mode === 'mine' && game.mines ? game.mines[symbol] : null;
+  const ownMine = has(game, 'mine') && game.mines ? game.mines[symbol] : null;
   const safeMoves = ownMine != null
     ? moves.filter((m) => !samePos(ownMine, game.isSuper ? { board: m.board, index: m.index } : m.index))
     : moves;
@@ -663,7 +682,7 @@ function chooseBaseMove(game, symbol, difficulty) {
 
 const api = {
   newGame, play, shiftBoard, playTimeout, randomAction, viewFor, stepBlocks,
-  MODES, SIZES, TIMES, winLenFor, chooseAiMove, AI_DIFFS,
+  MODES, BASE_MODES, MODIFIERS, normModes, SIZES, TIMES, winLenFor, chooseAiMove, AI_DIFFS,
   BLOCK_LIFE_TURNS, BLOCK_COOLDOWN_TURNS, EARTHQUAKE_EVERY, EARTHQUAKE_FIRST_MOVE,
   SHIFT_COOLDOWN_TURNS, EARTHQUAKE_DIRS, SUPER_MINE_COOLDOWN_TURNS,
   FIRE_BURN_TURNS, FIRE_EVERY_TURNS,

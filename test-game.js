@@ -116,6 +116,44 @@ assert.strictEqual(g.minesLeft.X, false); assert.strictEqual(g.mineCooldown.X, G
 for (let i = 0; i < 12 && !g.minesLeft.X; i++) ok(g, g.turn, G.randomAction(g));
 assert.strictEqual(g.minesLeft.X, true, 'la mina vuelve');
 
+// --- Modos combinados: clásico y gravedad van solos; el resto se puede mezclar ---
+assert.deepStrictEqual(G.normModes('mine+limit'), ['limit', 'mine']);
+assert.deepStrictEqual(G.normModes('gravity+mine'), ['gravity']); assert.deepStrictEqual(G.normModes('classic+fire'), ['fire']);
+assert.deepStrictEqual(G.normModes('nada'), ['classic']);
+g = G.newGame({ mode: 'limit+mine+fire+blocks+earthquake', size: 3 });
+assert.strictEqual(g.mode, 'limit+mine+blocks+earthquake+fire');
+assert.ok(g.order && g.mines && g.blocks && g.burning && g.shiftCooldown, 'cada modo inicializa su estado');
+// varias acciones extra en una misma jugada
+ok(g, 'X', { index: 0, mine: 4, block: 8 });
+assert.strictEqual(g.minesLeft.X, false); assert.strictEqual(g.blocks.length, 1);
+bad(g, 'O', { index: 8 }, 'CELL_BLOCKED');
+ok(g, 'O', { index: 1 });
+bad(g, 'X', { index: 2, block: 4 }, 'BLOCK_COOLDOWN');
+g = G.newGame({ mode: 'mine+blocks', size: 3 });
+bad(g, 'X', { index: 0, mine: 5, block: 5 }, 'BLOCK_INVALID');     // no tapar la propia mina
+// limit + fire + terremoto en partidas al azar: ningún fuego ni "orden" apunta a una casilla vacía
+for (let k = 0; k < 150; k++) {
+  const t = G.newGame({ mode: 'limit+fire+earthquake+blocks', size: k % 2 ? 4 : 3 });
+  for (let i = 0; i < 40 && !t.winner && !t.draw; i++) {
+    if (t.shiftReady[t.turn] && !t.shiftCooldown[t.turn] && Math.random() < 0.3) G.shiftBoard(t, t.turn, G.EARTHQUAKE_DIRS[i % 4]);
+    if (t.winner || t.draw) break;
+    const m = G.randomAction(t);
+    if (t.fireCd[t.turn] === 0 && Math.random() < 0.6) {
+      const rival = t.turn === 'X' ? 'O' : 'X';
+      const targets = t.board.map((v, j) => (v === rival && !t.burning.some((f) => f.index === j) ? j : -1)).filter((j) => j >= 0);
+      if (targets.length) m.ignite = targets[Math.floor(Math.random() * targets.length)];
+    }
+    ok(t, t.turn, m);
+    assert.ok(t.burning.every((f) => t.board[f.index]), 'fuego fantasma');
+    for (const sym of ['X', 'O']) assert.ok(t.order[sym].every((p) => t.board[p] === sym), 'orden desfasado');
+  }
+}
+// todos los modos combinados: la IA siempre juega legal
+for (const mode of ['limit+mine', 'blocks+fire', 'mine+blocks+earthquake+fire+limit']) for (const size of [3, 4, 'super']) {
+  const t = G.newGame({ mode, size });
+  for (let i = 0; i < 14 && !t.winner && !t.draw; i++) ok(t, t.turn, G.chooseAiMove(t, t.turn, 'normal'));
+}
+
 // --- Tiempo: al agotarse se juega una casilla al azar ---
 g = G.newGame({ size: 3, time: 2 });
 assert.ok(G.playTimeout(g).ok); assert.strictEqual(g.timedOut, 'X'); assert.strictEqual(g.turn, 'O');

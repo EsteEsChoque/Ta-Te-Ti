@@ -23,8 +23,9 @@ if (!THEMES.includes(prefs.theme)) prefs.theme = 'dark';
 const isSuperGame = g => !!(g && (g.isSuper || g.size === 'super' || g.mode === 'super'));
 const gridSizeOf = g => (g && g.gridSize) || (typeof g?.size === 'number' ? g.size : 3);
 const sizeLabel = (mode, size) => (size === 'super' || mode === 'super') ? '3x3x3' : `${size}x${size}`;
-const modeName = key => t('mode.' + key);
-const modeDesc = (key, size) => { const n = typeof size === 'number' ? size : 3; return t('rule.' + key, { k: Game.winLenFor(n), n: n + 1 }); };
+const modeName = key => String(key).split('+').map(k => t('mode.' + k)).join(' + ');
+const modeDesc = (key, size) => { const n = typeof size === 'number' ? size : 3; return String(key).split('+').map(k => t('rule.' + k, { k: Game.winLenFor(n), n: n + 1 })).join(' '); };
+const hasMode = (g, m) => (g.modes || String(g.mode).split('+')).includes(m);
 const otherSym = s => (s === 'X' ? 'O' : 'X');
 const errText = code => { const s = t('err.' + code); return s === 'err.' + code ? code : s; };
 
@@ -37,14 +38,15 @@ let ws = null, you = null, last = null, inRoom = false;
 let local = false, lg = null, localCfg = null;
 let aiMode = false, aiSide = 'O', aiDiff = 'impossible', aiTimer = null, aiSwapped = false, aiToken = 0, aiPly = 0;
 let tally = { me: 0, rival: 0, draws: 0 }, tallyGame = null;   // marcador de la sesión (local / máquina)
-let placing = false, pending = null;   // acción extra (mina o fuego): eligiendo casilla / casilla ya elegida
+let placing = null, pending = {};   // acciones extra (mina, bloque, fuego): cuál se está eligiendo / casillas ya elegidas por modo
 let listTimer = null, roomsCache = null;
 let builtKey = null;
 const cells = [];
 
 // Acción extra opcional junto a la jugada: campo del mensaje, emoji de la casilla elegida y de qué ficha se trata.
-const EXTRA = { mine: { field: 'mine', icon: '💣' }, fire: { field: 'ignite', icon: '' }, blocks: { field: 'block', icon: '🧱' } };
-function clearAction() { placing = false; pending = null; }
+const EXTRA = { mine: { field: 'mine', icon: '💣', k: 'mine' }, fire: { field: 'ignite', icon: '', k: 'fire' }, blocks: { field: 'block', icon: '🧱', k: 'block' } };
+function clearAction() { placing = null; pending = {}; }
+const extrasOf = g => (g.modes || String(g.mode).split('+')).filter(m => EXTRA[m]);
 function rerender() {
   if (local) renderLocal();
   else if (last) render(last);
@@ -84,7 +86,8 @@ window.addEventListener('unhandledrejection', e => showError(t('net.generic', { 
 // ---------- Selector de modo / tamaño / tiempo / IA ----------
 let pick = Object.assign({ mode: 'classic', size: 3, time: 0, aiDiff: 'impossible' }, store.get('pick', {}));
 if (pick.mode === 'super') { pick.size = 'super'; pick.mode = 'classic'; }
-if (!GRID_MODE_KEYS.includes(pick.mode)) pick.mode = 'classic';
+pick.mode = Game.normModes(pick.mode).join('+');
+let lastToggled = pick.mode.split('+')[0];   // modo cuya regla se muestra al elegir
 if (!BOARD_CHOICES.includes(pick.size)) pick.size = 3;
 if (!TIMES.includes(pick.time)) pick.time = 0;
 if (!AI_DIFFS.includes(pick.aiDiff)) pick.aiDiff = 'impossible';
@@ -117,11 +120,23 @@ function renderSetup() {
     modesEl,
     GRID_MODE_KEYS,
     k => modeName(k),
-    k => pick.mode === k,
-    k => { pick.mode = k; savePick(); renderSetup(); }
+    k => pick.mode.split('+').includes(k),
+    k => {
+      // Clásico y gravedad van solos; el resto se combina (si no queda ninguno, vuelve a clásico).
+      let cur = pick.mode.split('+');
+      if (Game.BASE_MODES.includes(k)) cur = [k];
+      else {
+        cur = cur.filter(m => !Game.BASE_MODES.includes(m));
+        cur = cur.includes(k) ? cur.filter(m => m !== k) : [...cur, k];
+      }
+      pick.mode = Game.normModes(cur).join('+');
+      lastToggled = pick.mode.includes(k) ? k : pick.mode.split('+')[0];
+      savePick(); renderSetup();
+    }
   );
 
-  $('modeDesc').textContent = modeDesc(pick.mode, displaySize);
+  if (!pick.mode.split('+').includes(lastToggled)) lastToggled = pick.mode.split('+')[0];
+  $('modeDesc').textContent = modeDesc(lastToggled, displaySize);
 
   fillButtons(
     $('times'),
@@ -141,7 +156,7 @@ function openSetup(kind) {
   if (kind === 'reconfig' && last) {
     const wasSuper = isSuperGame(last.game);
     pick = {
-      mode: GRID_MODE_KEYS.includes(last.game.mode) ? last.game.mode : 'classic',
+      mode: Game.normModes(last.game.mode).join('+'),
       size: wasSuper ? 'super' : gridSizeOf(last.game),
       time: last.game.timeLimit || 0,
       aiDiff: aiMode ? aiDiff : pick.aiDiff,
@@ -162,6 +177,29 @@ function closeSocket() {
   ws = null; inRoom = false;
 }
 
+// ---------- Reconexión: si se cae la conexión o se cierra la pestaña, se puede volver a la misma partida ----------
+const SESS = 'tateti.session';
+const getSession = () => { try { return JSON.parse(sessionStorage.getItem(SESS)); } catch { return null; } };
+const setSession = v => { try { if (v) sessionStorage.setItem(SESS, JSON.stringify(v)); else sessionStorage.removeItem(SESS); } catch { /* sin almacenamiento */ } };
+let resuming = false, resumeTimer = null, resumeSince = 0, awayEnd = 0;
+function resumeSession() {
+  const sess = getSession();
+  if (!sess) { resuming = false; return; }
+  if (!resuming) { resuming = true; resumeSince = Date.now(); }
+  showError(t('net.resuming'), true);
+  connect(() => sendMsg({ type: 'resume', code: sess.code, token: sess.token }));
+}
+function giveUpResume() {
+  clearTimeout(resumeTimer);
+  leaveGame();
+  showError(t('err.RESUME_FAILED'));
+}
+function retryResume() {
+  clearTimeout(resumeTimer);
+  if (Date.now() - resumeSince > 65000) return giveUpResume();   // el servidor espera 60 s
+  resumeTimer = setTimeout(resumeSession, 2000);
+}
+
 function connect(onOpen) {
   closeSocket();
   if (location.protocol === 'file:') return showError(t('net.file'), true);
@@ -171,19 +209,34 @@ function connect(onOpen) {
   let opened = false;
   sock.onopen = () => { opened = true; onOpen(); };
   sock.onmessage = e => handle(JSON.parse(e.data));
-  sock.onclose = () => { if (ws === sock) showError(t(opened ? 'net.lost' : 'net.fail')); };
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    if (!local && getSession() && (inRoom || resuming)) {     // conexión perdida en plena partida: reintentar
+      if (!resuming) { resuming = true; resumeSince = Date.now(); }
+      showError(t('net.resuming'), true);
+      inRoom = false;
+      return retryResume();
+    }
+    showError(t(opened ? 'net.lost' : 'net.fail'));
+  };
 }
 function withSocket(fn) { if (ws && ws.readyState === 1) fn(); else connect(fn); }
 const sendMsg = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 
 function handle(m) {
   if (m.type === 'error') {
+    if (m.error === 'RESUME_FAILED') return giveUpResume();
     showError(errText(m.error));
     if (!inRoom) sendMsg({ type: 'list' });
     return;
   }
   if (m.type === 'rooms') { roomsCache = m.rooms; return renderRooms(m.rooms); }
-  if (m.type === 'state') { inRoom = true; stopListing(); m.recvAt = performance.now(); render(m); }
+  if (m.type === 'state') {
+    inRoom = true; stopListing(); m.recvAt = performance.now();
+    if (m.token && m.code) setSession({ code: m.code, token: m.token });
+    if (resuming) { resuming = false; showError(''); }
+    render(m);
+  }
 }
 
 // ---------- Lista de salas abiertas ----------
@@ -250,9 +303,15 @@ function updateCountdown() {
   box.classList.remove('hidden', 'pop'); void box.offsetWidth; box.classList.add('pop');
   Sfx.play(step === 'OX' ? 'go' : 'tick');
 }
+function updateAway() {
+  if (!awayEnd) return;
+  const txt = t('status.rivalAway', { n: Math.max(0, Math.ceil((awayEnd - performance.now()) / 1000)) });
+  if ($('status').textContent !== txt) $('status').textContent = txt;
+}
 setInterval(() => {
   updateTimer();
   updateCountdown();
+  updateAway();
   if (local && deadline != null && performance.now() >= deadline) localTimeout();
 }, 50);
 
@@ -377,6 +436,8 @@ function tryLeave() {
   leaveGame();
 }
 function leaveGame() {
+  if (inRoom) sendMsg({ type: 'leave' });   // salir a propósito: el rival no espera que vuelvas
+  setSession(null); resuming = false; clearTimeout(resumeTimer);
   closeSocket();
   local = false; aiMode = false; lg = null; last = null; builtKey = null; sfxPrev = null; Music.setPace(0); startAt = 0;
   tally = { me: 0, rival: 0, draws: 0 }; tallyGame = null;
@@ -442,11 +503,11 @@ function hoverCol(col, on, sub) {
 function onCell(i, sub) {
   if (isAiTurn()) return;
   const pos = sub !== undefined ? { board: sub, index: i } : i;
-  if (placing) { pending = pos; placing = false; return rerender(); }
+  if (placing) { pending[placing] = pos; placing = null; return rerender(); }
   const msg = { type: 'move', index: i };
   if (sub !== undefined) msg.board = sub;
-  if (pending !== null) msg[EXTRA[last.game.mode].field] = pending;
-  pending = null;
+  for (const [m, p] of Object.entries(pending)) msg[EXTRA[m].field] = p;
+  pending = {};
   act(msg);
 }
 
@@ -464,7 +525,7 @@ function statusText(state, xs, os, aiThinking, myTurn) {
   const { game, opponentConnected } = state;
   const sup = isSuperGame(game);
   const byCount = game.reason === 'count';
-  if (!opponentConnected) return t(state.public ? 'status.waitPublic' : 'status.waitCode');
+  if (!opponentConnected) return state.awayMs > 0 ? t('status.rivalAway', { n: Math.ceil(state.awayMs / 1000) }) : t(state.public ? 'status.waitPublic' : 'status.waitCode');
   if (game.winner) {
     if (!local || aiMode) return t(game.winner === you ? (byCount ? 'status.wonCount' : 'status.won') : (byCount ? 'status.lostCount' : 'status.lost'), { x: xs, o: os });
     return t(byCount ? 'status.localWonCount' : 'status.localWon', { p: game.winner, x: xs, o: os });
@@ -537,6 +598,7 @@ function render(state) {
   const sup = isSuperGame(game);
   const gSize = gridSizeOf(game);
   you = state.you;
+  awayEnd = state.awayMs > 0 ? (state.recvAt || performance.now()) + state.awayMs : 0;
   if (!local) startAt = state.timer && state.timer.startsInMs > 0 ? (state.recvAt || performance.now()) + state.timer.startsInMs : 0;
   Music.setPace(game.timeLimit);
   sfxCue(game);
@@ -547,7 +609,7 @@ function render(state) {
   const cdEl = $('mineCooldown');
   if (cdEl) {
     const cdLeft = (game.mineCooldown && game.mineCooldown[you]) || 0;
-    const showCd = game.mode === 'mine' && sup;
+    const showCd = hasMode(game, 'mine') && sup;
     cdEl.classList.toggle('hidden', !showCd);
     cdEl.textContent = showCd
       ? (cdLeft > 0 ? t('mine.cooldown', { n: cdLeft }) : t('mine.available'))
@@ -564,20 +626,16 @@ function render(state) {
   $('codeExtra').textContent = local ? '' : `· ${t(state.public ? 'room.open' : 'room.private')}${state.isHost ? ' · ' + t('room.host') : ''}`;
   if (!state.tick) $('notice').textContent = state.notice ? t('notice.' + state.notice, { s: state.you }) : '';
   $('game').dataset.mode = game.mode;
+  $('game').dataset.modes = (game.modes || [game.mode]).join(' ');
   $('game').dataset.board = sup ? 'super' : 'grid';
   build(game);
 
-  // Acción extra opcional junto a la jugada: poner una mina, un bloque o prender fuego una ficha rival.
-  const cd = { fire: game.fireCd, blocks: game.blockCooldown }[game.mode];
-  const extraCd = cd ? (cd[you] || 0) : 0;
-  const canExtra = myTurn && (game.mode === 'mine' ? !!(game.minesLeft && game.minesLeft[you])
-    : game.mode === 'fire' ? igniteTargets(game, you).size > 0
-    : game.mode === 'blocks' ? true : false);
-  if (!canExtra || extraCd > 0 || (game.mode === 'blocks' && !game.blockReady[you])) clearAction();
+  renderExtras(game, myTurn);
 
   $('modeName').textContent = sup ? `${modeName('super')} · ${modeName(game.mode)}` : modeName(game.mode);
+  $('modeName').style.fontSize = game.modes && game.modes.length > 2 ? '14px' : (game.modes && game.modes.length > 1 ? '16px' : '');
   $('modeMeta').textContent = metaText(game);
-  $('rules').textContent = modeDesc(game.mode, gSize) + (sup ? ' ' + t('rule.super') + (game.mode === 'earthquake' ? ' ' + t('rule.quakeSuper') : '') : '') + (local && !aiMode && game.mode === 'mine' ? ' ' + t('mine.localNote') : '');
+  $('rules').textContent = modeDesc(game.mode, gSize) + (sup ? ' ' + t('rule.super') + (hasMode(game, 'earthquake') ? ' ' + t('rule.quakeSuper') : '') : '') + (local && !aiMode && hasMode(game, 'mine') ? ' ' + t('mine.localNote') : '');
   $('helpBtn').setAttribute('aria-label', t('rules.title'));
   const tl = state.tally, total = tl ? tl.me + tl.rival + tl.draws : 0;
   const [n1, n2] = local && !aiMode ? ['X', 'O'] : [t('tally.you'), t(local ? 'tally.machine' : 'tally.rival')];
@@ -591,11 +649,10 @@ function render(state) {
 
   renderBoard(game, myTurn);
 
-  renderExtra(game, myTurn, canExtra, extraCd);
   renderShift(game, myTurn);
 
   $('rematch').classList.toggle('hidden', !over);
-  $('reconfig').classList.toggle('hidden', !(local ? over : (state.isHost && (over || !opponentConnected))));
+  $('reconfig').classList.toggle('hidden', !(local ? over : (state.isHost && (over || !opponentConnected) && !(state.awayMs > 0))));
   $('hostHint').classList.toggle('off', local || state.isHost || !over);
   const playing = !over && (local || opponentConnected);
   $('leave').textContent = t(playing ? 'btn.abandon' : 'btn.menu');
@@ -606,33 +663,56 @@ function render(state) {
 // Chip gris redondeado con la cuenta regresiva (o ✓ si ya no se puede usar más).
 const chip = n => `<b class="chip">${n}</b>`;
 
-// Botón de la acción extra (mina, bloque, fuego): activo, o gris con un número que baja hasta poder usarla de nuevo.
-function renderExtra(game, myTurn, canExtra, extraCd) {
-  const btn = $('mineBtn'), mode = game.mode;
-  const k = { fire: 'fire', blocks: 'block', mine: 'mine' }[mode];
-  if (!k) return;
-  const mineUsed = mode === 'mine' && !(game.minesLeft && game.minesLeft[you]);
-  const cd = mode === 'mine' ? ((game.mineCooldown && game.mineCooldown[you]) || 0)
-    : extraCd || (mode === 'blocks' && !game.blockReady[you] ? 1 : 0);
-  const locked = mineUsed || cd > 0;
-  $('minebar').classList.remove('off');
-  if (locked) {
-    clearAction();
-    btn.className = 'cd'; btn.disabled = true;
-    btn.innerHTML = `<span>${t(k + '.name')}</span>${chip(mineUsed && !cd ? '✓' : cd)}`;
-    return;
+// Estado de cada acción extra para quien juega: bloqueada (con la cuenta de turnos que faltan) o disponible.
+function extraStatus(game, m) {
+  const me = you;
+  if (m === 'mine') {
+    const used = !(game.minesLeft && game.minesLeft[me]), cd = (game.mineCooldown && game.mineCooldown[me]) || 0;
+    return { locked: used || cd > 0, chip: used && !cd ? '✓' : cd };
   }
-  $('minebar').classList.toggle('off', !canExtra);
-  const pos = pending !== null
-    ? (typeof pending === 'object' ? `${pending.board + 1}-${pending.index + 1}` : pending + 1) : null;
-  btn.textContent = pos !== null ? t(k + '.ready', { n: pos }) : placing ? t(k + '.choose') : t(k + '.add');
-  btn.className = (placing || pending !== null) ? 'primary' : '';
-  btn.disabled = false;
+  if (m === 'blocks') {
+    const cd = (game.blockCooldown && game.blockCooldown[me]) || 0;
+    return { locked: cd > 0 || !game.blockReady[me], chip: cd || 1 };
+  }
+  const cd = (game.fireCd && game.fireCd[me]) || 0;       // fuego
+  return { locked: cd > 0 || igniteTargets(game, me).size === 0, chip: cd || '' };
 }
+
+// Botones de las acciones extra: activos, o grises con un número que baja hasta poder usarlos de nuevo.
+function renderExtras(game, myTurn) {
+  const bar = $('minebar'), list = extrasOf(game);
+  const sts = Object.fromEntries(list.map(m => [m, extraStatus(game, m)]));
+  if (!myTurn) clearAction();
+  for (const m of Object.keys(pending)) if (!sts[m] || sts[m].locked) delete pending[m];
+  if (placing && (!sts[placing] || sts[placing].locked)) placing = null;
+  bar.innerHTML = '';
+  for (const m of list) {
+    const st = sts[m], L = EXTRA[m].k, btn = document.createElement('button');
+    btn.className = 'xbtn'; btn.dataset.k = m;
+    if (st.locked) {
+      btn.className += ' cd'; btn.disabled = true;
+      btn.innerHTML = `<span>${t(L + '.name')}</span>${st.chip === '' ? '' : chip(st.chip)}`;
+    } else {
+      const p = pending[m], pos = p == null ? null : typeof p === 'object' ? `${p.board + 1}-${p.index + 1}` : p + 1;
+      btn.textContent = pos !== null ? t(L + '.ready', { n: pos }) : placing === m ? t(L + '.choose') : list.length > 1 ? t(L + '.name') : t(L + '.add');
+      if (placing === m || pos !== null) btn.className += ' primary';
+      btn.disabled = !myTurn;
+    }
+    bar.appendChild(btn);
+  }
+}
+$('minebar').onclick = e => {
+  const b = e.target.closest('.xbtn');
+  if (!b || b.disabled) return;
+  const m = b.dataset.k;
+  if (pending[m] !== undefined) delete pending[m];
+  else placing = placing === m ? null : m;
+  rerender();
+};
 
 // Terremoto: botones para patear la mesa (se habilita cada pocas jugadas; después hay que esperar).
 function renderShift(game, myTurn) {
-  const on = game.mode === 'earthquake';
+  const on = hasMode(game, 'earthquake');
   $('shiftbar').classList.toggle('off', !on);
   if (!on) return;
   const cd = game.shiftCooldown[you] || 0, ready = !!game.shiftReady[you] && !cd && !game._shiftedThisTurn;
@@ -659,13 +739,13 @@ function igniteTargets(game, who) {
 // Pinta todas las casillas, sea grilla o super tateti. Las posiciones se comparan por clave: "i" o "tablero:i".
 function renderBoard(game, myTurn) {
   const sup = isSuperGame(game), n = gridSizeOf(game), ev = game.lastEvent;
-  const over = !!(game.winner || game.draw), isMineMode = game.mode === 'mine', hasExtra = !!EXTRA[game.mode];
+  const over = !!(game.winner || game.draw), isMineMode = hasMode(game, 'mine');
   const key = (b, i) => (sup ? `${b}:${i}` : `${i}`);
   const keyOf = p => (p == null ? null : typeof p === 'object' ? key(p.board, p.index) : key(0, p));
 
   // Piezas limitadas: jugadas propias que faltan para que cada ficha desaparezca (la más vieja sale con la próxima).
   const oldest = new Set(), life = new Map();
-  if (game.mode === 'limit' && game.order) {
+  if (hasMode(game, 'limit') && game.order) {
     ['X', 'O'].forEach(p => {
       const ord = game.order[p];
       if (ord.length === game.limit) oldest.add(keyOf(ord[0]));
@@ -674,9 +754,9 @@ function renderBoard(game, myTurn) {
   }
   const blockOf = new Map((game.blocks || []).map(b => [key(b.board, b.index), b]));
   const mineKey = isMineMode ? keyOf(game.myMine) : null;
-  const pendKey = hasExtra ? keyOf(pending) : null;
+  const pendIcons = new Map(Object.entries(pending).map(([m, p]) => [keyOf(p), EXTRA[m].icon]));   // casillas ya elegidas
   const fireOf = new Map((game.burning || []).map(f => [key(f.board, f.index), f]));
-  const targets = placing && game.mode === 'fire' ? igniteTargets(game, you) : null;   // casillas que se pueden prender
+  const targets = placing === 'fire' ? igniteTargets(game, you) : null;   // casillas que se pueden prender
   const lastKey = keyOf(game.lastMove);
   const boomKey = ev && ev.type === 'explosion' ? key(ev.board, ev.index) : null;
 
@@ -692,12 +772,12 @@ function renderBoard(game, myTurn) {
     (sup ? cells[b] : cells).forEach((c, i) => {
       const k = key(b, i), val = vals[i], blk = blockOf.get(k);
       let free = targets ? targets.has(k)
-        : placing && game.mode === 'blocks' ? !val && !blk
+        : placing === 'blocks' ? !val && !blk
         : playable && (game.mode === 'gravity' ? !vals[i % n] : (!val && !blk));
-      if (!placing && pendKey === k) free = false;
+      if (!placing && pendIcons.has(k)) free = false;
       paintCell(c, {
         val, blk, free, canAct: myTurn, fire: fireOf.get(k),
-        isMine: mineKey === k, isPending: pendKey === k, pendIcon: (EXTRA[game.mode] || {}).icon, isBoom: boomKey === k, isLast: lastKey === k,
+        isMine: mineKey === k, isPending: pendIcons.has(k), pendIcon: pendIcons.get(k), isBoom: boomKey === k, isLast: lastKey === k,
         isWin: !sup && !!(game.line && game.line.includes(i)), isOld: oldest.has(k),
         n: life.get(k) || (blk && blk.turnsLeft) || (fireOf.get(k) && fireOf.get(k).turnsLeft) || 0,
       });
@@ -823,11 +903,6 @@ $('leave').onclick = tryLeave;
 $('reconfig').onclick = () => openSetup('reconfig');
 $('helpBtn').onclick = e => { e.stopPropagation(); $('rules').classList.toggle('hidden'); };
 document.addEventListener('click', () => $('rules').classList.add('hidden'));
-$('mineBtn').onclick = () => {
-  if (pending !== null) clearAction();
-  else placing = !placing;
-  rerender();
-};
 
 document.querySelectorAll('#shiftbar [data-dir]').forEach(b => { b.onclick = () => act({ type: 'shift', dir: b.dataset.dir }); });
 
@@ -835,3 +910,4 @@ document.querySelectorAll('#shiftbar [data-dir]').forEach(b => { b.onclick = () 
 Sfx.setVolume(prefs.sfx / 100);
 applyTheme();
 refreshUI();
+if (getSession()) resumeSession();   // se cerró o recargó la página en plena partida: volver

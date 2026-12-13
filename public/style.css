@@ -209,19 +209,20 @@ input[type=text], #joinCode { font:inherit; text-transform:uppercase; text-align
 .sub[data-w="O"]::after { color:var(--o); text-shadow:var(--piece-shadow); }
 .sub[data-w="D"]::after { content:"="; color:var(--mute); }
 
-#minebar { margin:0 0 8px; min-height:56px; }
-#game:not([data-mode="mine"]):not([data-mode="fire"]):not([data-mode="blocks"]) #minebar { display:none; }
+#minebar { display:flex; gap:6px; margin:0 0 8px; min-height:56px; }
+#game:not([data-modes~="mine"]):not([data-modes~="fire"]):not([data-modes~="blocks"]) #minebar { display:none; }
 #shiftbar { display:flex; align-items:center; gap:6px; margin:0 0 8px; min-height:44px; flex-wrap:wrap; }
 #shiftbar.off { display:none; }
 #shiftbar #shiftText { flex:1 1 100%; font-size:13px; }
-#game #mineBtn.cd, #shiftbar.cd #shiftText { display:flex; align-items:center; justify-content:center; gap:10px; background:var(--panel2); color:var(--mute); border:var(--cell-border); border-radius:999px; opacity:.75; cursor:default; }
+#game .xbtn.cd, #shiftbar.cd #shiftText { display:flex; align-items:center; justify-content:center; gap:10px; background:var(--panel2); color:var(--mute); border:var(--cell-border); border-radius:999px; opacity:.75; cursor:default; }
 #shiftbar.cd #shiftText { padding:8px 12px; font-size:14px; flex-basis:100%; }
 #shiftbar.cd button { display:none; }
 .chip { display:inline-grid; place-items:center; min-width:26px; height:26px; padding:0 6px; box-sizing:border-box; border-radius:999px; background:var(--mute); color:var(--panel); font-size:14px; font-weight:800; line-height:1; }
 .cell .cnt { position:absolute; right:3px; bottom:3px; min-width:calc(24cqw / var(--n)); height:calc(24cqw / var(--n)); display:grid; place-items:center; padding:0 2px; box-sizing:border-box; border-radius:999px; background:rgba(110,110,120,.85); color:#fff; font:700 calc(16cqw / var(--n))/1 system-ui, sans-serif; font-style:normal; text-shadow:none; pointer-events:none; }
 .sub .cell .cnt { right:1px; bottom:1px; min-width:calc(100cqw / 9 * .4); height:calc(100cqw / 9 * .4); font-size:calc(100cqw / 9 * .28); }
 #shiftbar button { flex:1; height:40px; padding:0; font-size:18px; }
-#game #mineBtn { width:100%; height:56px; padding:4px 10px; font-size:14px; line-height:1.25; }
+#game .xbtn { flex:1 1 0; min-width:0; height:56px; padding:4px 8px; font-size:14px; line-height:1.25; }
+#game .xbtn:disabled:not(.cd) { opacity:.55; }
 #game .actions { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; min-height:48px; }
 #game .actions button { height:48px; padding:4px 8px; font-size:14px; line-height:1.2; }
 #error { color:var(--x); min-height:20px; font-size:14px; margin-top:8px; }
@@ -447,7 +448,7 @@ body.ingame .cast-name { font-size:10px; }
 #event { min-height:2.5em; margin:0 0 3px; font-size:12.5px; line-height:1.25; }
 #timer { min-height:0; margin:0 0 4px; }
 #minebar { min-height:0; margin:0 0 6px; }
-#game #mineBtn { height:44px; }
+#game .xbtn { height:44px; }
 #shiftbar { min-height:0; margin:0 0 6px; }
 #game .actions { min-height:0; } #game .actions button { height:42px; }
 #hostHint { display:none; }
@@ -463,9 +464,9 @@ body.ingame .cast-name { font-size:10px; }
   #modeBadge { flex-direction:row; gap:8px; align-items:baseline; padding:6px 10px; margin-bottom:5px; }
   #modeBadge #modeName { font-size:16px; }
   /* alto disponible para el tablero = pantalla menos el resto de la interfaz */
-  #game { --x:0px; --s:0px; --chrome:calc(300px + var(--x) + var(--s)); }
-  #game[data-mode="mine"], #game[data-mode="fire"], #game[data-mode="blocks"] { --x:54px; }
-  #game[data-mode="earthquake"] { --x:52px; }
+  #game { --x:0px; --q:0px; --s:0px; --chrome:calc(300px + var(--x) + var(--q) + var(--s)); }
+  #game[data-modes~="mine"], #game[data-modes~="fire"], #game[data-modes~="blocks"] { --x:54px; }
+  #game[data-modes~="earthquake"] { --q:52px; }
   #game[data-board="super"] { --s:72px; }
   .boardwrap { width:min(100%, calc(100dvh - var(--chrome))); }
   #game .actions { grid-auto-flow:column; }
@@ -516,3 +517,6 @@ body.ingame .cast-name { font-size:10px; }
 #countdown.pop { animation:cdpop .8s ease-out both; }
 @keyframes cdpop { 0% { transform:scale(1.45); opacity:0; } 18% { opacity:.34; } 100% { transform:scale(.92); opacity:.08; } }
 @media (prefers-reduced-motion:reduce) { #countdown.pop { animation:none; } }
+
+/* Selección de modos combinables */
+.modes button[aria-pressed="true"]::after { content:" ✓"; }

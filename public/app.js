@@ -202,11 +202,23 @@ function retryResume() {
   resumeTimer = setTimeout(resumeSession, 2000);
 }
 
+// Dirección del servidor online: ?server=... (se recuerda) > Ajustes > config.js > el mismo sitio de la página.
+// Acepta https://x, wss://x, http://x, ws://x o solo "x".
+function wsUrl(raw) {
+  const s = String(raw || '').trim().replace(/\/+$/, '');
+  if (!s) return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+  if (/^wss?:\/\//i.test(s)) return s;
+  if (/^https?:\/\//i.test(s)) return s.replace(/^http/i, 'ws');
+  return `${location.protocol === 'http:' ? 'ws' : 'wss'}://${s}`;
+}
+const queryServer = new URLSearchParams(location.search).get('server');
+if (queryServer !== null) { store.set('server', queryServer); history.replaceState(null, '', location.pathname); }
+const serverAddress = () => store.get('server', '') || (window.TATETI && TATETI.server) || '';
+
 function connect(onOpen) {
   closeSocket();
   if (location.protocol === 'file:') return showError(t('net.file'), true);
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const sock = new WebSocket(`${proto}://${location.host}`);
+  const sock = new WebSocket(wsUrl(serverAddress()));
   ws = sock;
   let opened = false;
   sock.onopen = () => { opened = true; if (window.Profile) Profile.hello(); onOpen(); };
@@ -335,9 +347,15 @@ function aiDelay() {
   return wait + Math.round((1 + Math.random() + grow) * 10) * 100;
 }
 
+// Tiempo máximo que la máquina puede dedicar a pensar: casi todo el tiempo que va a esperar igual (sin pasarse).
+function aiThinkMs() {
+  if (lg.timeLimit) return Math.max(120, (lg.timeLimit - 1) * 700);
+  return 1100;
+}
+
 // El cálculo corre en un Worker (si el navegador lo permite) para no frenar el audio.
 let aiWorker = null, aiWorkerOk = typeof Worker !== 'undefined', aiReq = 0;
-function thinkAi(game, sym, diff, done) {
+function thinkAi(game, sym, diff, ms, done) {
   if (aiWorkerOk) {
     try {
       if (!aiWorker) {
@@ -346,11 +364,11 @@ function thinkAi(game, sym, diff, done) {
       }
       const id = ++aiReq;
       aiWorker.onmessage = e => { if (e.data.id === id) done(e.data.move); };
-      aiWorker.postMessage({ id, game, sym, diff });
+      aiWorker.postMessage({ id, game, sym, diff, ms });
       return;
     } catch { aiWorkerOk = false; }
   }
-  setTimeout(() => done(Game.chooseAiMove(game, sym, diff)), 0);
+  setTimeout(() => done(Game.chooseAiMove(game, sym, diff, ms)), 0);
 }
 
 function scheduleAiMove() {
@@ -360,14 +378,18 @@ function scheduleAiMove() {
   let move, ready = false, waited = false;
   const apply = () => {
     if (!ready || !waited || token !== aiToken || lg !== game || !isAiTurn()) return;
-    if (move && Game.play(lg, aiSide, move).ok) {
+    if (!move) return;
+    // La máquina puede patear la mesa antes de jugar (modo terremoto) y usar mina / bloque / fuego junto a la pieza.
+    const { shift, ...mv } = move;
+    if (shift && !Game.shiftBoard(lg, aiSide, shift).ok) return;
+    if (lg.winner || lg.draw || (mv.index !== undefined && Game.play(lg, aiSide, mv).ok)) {
       aiPly++;
       clearAction();
       afterLocalMove();
     }
   };
   aiTimer = setTimeout(() => { aiTimer = null; waited = true; apply(); }, aiDelay());
-  thinkAi(JSON.parse(JSON.stringify(lg)), aiSide, aiDiff, m => { move = m; ready = true; apply(); });
+  thinkAi(JSON.parse(JSON.stringify(lg)), aiSide, aiDiff, aiThinkMs(), m => { move = m; ready = true; apply(); });
 }
 
 function initLocalGame(config) {
@@ -819,6 +841,8 @@ function openSettings(on) { $('settings').classList.toggle('hidden', !on); }
 
 $('settingsBtn').onclick = () => openSettings(true);
 $('settingsClose').onclick = () => openSettings(false);
+$('serverUrl').value = store.get('server', '');
+$('serverUrl').onchange = e => { store.set('server', e.target.value.trim()); closeSocket(); showError(t('settings.serverSaved')); };
 $('settings').addEventListener('click', e => { if (e.target === $('settings')) openSettings(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openSettings(false); });
 

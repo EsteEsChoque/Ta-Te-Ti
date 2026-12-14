@@ -74,6 +74,9 @@ Cada jugador crea un perfil (nombre de 2 a 14 caracteres, único) y elige su íc
 
 **Monedas y tienda:** se arranca con 50 🪙 y se ganan jugando online con perfil (20 por ganar, 8 por empatar, 5 por perder; 15 si el rival abandona). Con ellas se compran, en la pestaña de tienda del perfil, íconos bloqueados, **marcos** (borde del ícono), **decoraciones del nombre** (símbolos y estilos de texto) y **estandartes** (cinta de color detrás del nombre). Todo se ve también en el ranking y en la partida. El servidor valida cada compra y cada ítem equipado. El catálogo y los precios están en `public/catalog.js`, y las recompensas en `REWARD` del mismo archivo.
 
+## IA "imposible"
+Busca varias jugadas hacia adelante (minimax con poda alfa-beta y profundización por tiempo, `public/ai.js`) y **usa todos los elementos del modo**: patea la mesa (terremoto) cuando le conviene o gana con la patada, pone minas (también como trampa sobre su propia casilla de victoria), coloca bloqueos donde el rival necesita jugar, prende fuego a las fichas más valiosas del rival y tiene en cuenta que sus piezas más viejas desaparecen en el modo límite. No hace trampa: no mira tu mina escondida. En 3×3 clásico sigue siendo imbatible (búsqueda exacta). Piensa en un Worker hasta ~1,1 s (con tiempo por turno, hasta el 70 % de la espera) y siempre respeta ese presupuesto. Fácil y normal no cambiaron. Prueba: `node test-ai.js`.
+
 ## Chat rápido
 En partidas online aparece el botón 💬: 8 frases y 12 emojis predefinidos (sin texto libre, así no hay insultos ni spam), traducidos al idioma de quien los recibe. El servidor solo reenvía ids de una lista fija y limita el ritmo (1 cada 0,6 s). Se puede silenciar al rival desde el mismo panel.
 
@@ -82,3 +85,6 @@ La página se puede instalar como app: en Chrome/Edge/Android aparece "Instalar"
 
 ## Reconexión
 Si un jugador pierde la conexión o cierra/recarga la página en plena partida online, el servidor le reserva el lugar 60 s (`AWAY_MS` en `server.js`) y el rival ve "esperando que vuelva". Al volver (la página lo reintenta sola) retoma la misma partida con un token guardado en esa pestaña. Si usa "Abandonar", el lugar se libera de inmediato.
+
+## Servidor en tu PC con la página en Vercel
+Ver `SERVIDOR-EN-MI-PC.md` (túneles, `?server=`, `ALLOWED_ORIGINS`, `/health`).

@@ -356,6 +356,7 @@ function shiftBoard(game, symbol, dir) {
   if (game.isSuper ? recomputeSuperWinners(game) : checkGridEnd(game, symbol)) {
     game._shiftedThisTurn = false;
   }
+  unstick(game);
   return OK;
 }
 
@@ -387,8 +388,17 @@ function play(game, symbol, action = {}) {
   const r = playMove(game, symbol, action);
   if (r.ok) {
     game.timedOut = null;
+    unstick(game);
   }
   return r;
+}
+
+// Si los bloques tapan todas las casillas libres, nadie podría jugar: se deshacen.
+function unstick(game) {
+  if (has(game, 'blocks') && game.blocks && game.blocks.length && !game.winner && !game.draw && !legalMoves(game).length) {
+    game.blocks = [];
+    game.lastEvent = { type: 'blocksCleared' };
+  }
 }
 
 // Casilla de una acción extra ya validada y normalizada, o null. En super, un número suelto vale como índice del
@@ -669,8 +679,14 @@ function chooseBaseMove(game, symbol, difficulty) {
   return bestMoves.length ? pickRandom(bestMoves) : pool[0];
 }
 
+// Piezas internas que usa la IA fuerte (ai.js); no son parte de la API para el servidor.
+const internals = {
+  cloneState, legalMoves, getLines, getCell, samePos, isBlocked, isBurning, asObj, canShiftNow, dropIndex, makePos,
+  other, has, legacyChoose: chooseBaseMove,
+};
+
 const api = {
-  newGame, play, shiftBoard, playTimeout, randomAction, viewFor, stepBlocks,
+  internals, newGame, play, shiftBoard, playTimeout, randomAction, viewFor, stepBlocks,
   MODES, BASE_MODES, MODIFIERS, normModes, SIZES, TIMES, winLenFor, chooseAiMove, AI_DIFFS,
   BLOCK_LIFE_TURNS, BLOCK_COOLDOWN_TURNS, EARTHQUAKE_EVERY, EARTHQUAKE_FIRST_MOVE,
   SHIFT_COOLDOWN_TURNS, EARTHQUAKE_DIRS, SUPER_MINE_COOLDOWN_TURNS,

@@ -121,9 +121,9 @@ button.danger { background:var(--danger); }
 button.danger:hover:not(:disabled) { background:var(--danger-hover); }
 :focus-visible { outline:2px solid var(--o); outline-offset:2px; }
 
-input[type=text], #joinCode, #profName { font:inherit; padding:11px; border-radius:var(--btn-radius); border:2px solid var(--line); background:var(--bg); color:var(--ink); }
+input[type=text], #joinCode, #profName, #serverUrl { font:inherit; padding:11px; border-radius:var(--btn-radius); border:2px solid var(--line); background:var(--bg); color:var(--ink); }
 input[type=text], #joinCode { text-transform:uppercase; text-align:center; letter-spacing:4px; width:110px; }
-[data-theme="paper"] #joinCode, [data-theme="paper"] #profName { background:#fffdf4; border-color:#2b2b2b; }
+[data-theme="paper"] #joinCode, [data-theme="paper"] #profName, [data-theme="paper"] #serverUrl { background:#fffdf4; border-color:#2b2b2b; }
 .row { display:flex; gap:10px; justify-content:center; align-items:center; margin:10px 0; }
 .hidden { display:none !important; }
 .off { visibility:hidden; }
@@ -606,3 +606,5 @@ body.ingame .cast-name { font-size:10px; }
 .fr-fire { background:linear-gradient(var(--c),var(--c)) padding-box,linear-gradient(0deg,#ffeb3b,#ff9800,#f44336) border-box; box-shadow:0 0 9px #ff980099; }
 .fr-rainbow { background:linear-gradient(var(--c),var(--c)) padding-box,conic-gradient(#ff5252,#ffd740,#69f0ae,#40c4ff,#b388ff,#ff5252) border-box; }
 .fr-royal { background:linear-gradient(var(--c),var(--c)) padding-box,linear-gradient(135deg,#ffd54f,#b388ff,#ffd54f) border-box; box-shadow:0 0 10px #b388ffaa; }
+
+#serverUrl { width:100%; text-transform:none; letter-spacing:0; text-align:left; font-size:14px; }

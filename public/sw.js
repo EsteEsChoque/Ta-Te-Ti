@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y jugar local / contra la máquina sin conexión.
 // Estrategia: red primero (siempre la versión nueva) y, si no hay red, lo último guardado.
-const CACHE = 'tateti-v9';   // subir el número al publicar cambios grandes
-const SHELL = ['/', 'style.css', 'util.js', 'game.js', 'catalog.js', 'i18n.js', 'audio.js', 'bg.js', 'sprites.js', 'stage.js', 'app.js', 'profile.js', 'chat.js', 'ads.js', 'aiworker.js', 'favicon.svg', 'manifest.webmanifest', 'icons/icon-192.png'];
+const CACHE = 'tateti-v10';   // subir el número al publicar cambios grandes
+const SHELL = ['/', 'style.css', 'config.js', 'util.js', 'game.js', 'catalog.js', 'i18n.js', 'audio.js', 'bg.js', 'sprites.js', 'stage.js', 'app.js', 'profile.js', 'chat.js', 'ads.js', 'aiworker.js', 'ai.js', 'favicon.svg', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

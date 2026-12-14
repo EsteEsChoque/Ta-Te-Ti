@@ -18,6 +18,7 @@ const MIME = {
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
+  if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); return res.end('ok'); }
   const file = path.normalize(path.join(PUBLIC, url === '/' ? 'index.html' : url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -29,7 +30,13 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+// ALLOWED_ORIGINS="https://mi-app.vercel.app,http://localhost:3000" limita qué páginas pueden conectarse (vacío = todas).
+const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
+const wss = new WebSocketServer({
+  server,
+  maxPayload: 64 * 1024,
+  verifyClient: ({ origin }) => !ALLOWED.length || !origin || ALLOWED.includes(origin),
+});
 // code -> { code, config, public, hostSym, players: {X, O}, game, rematch: Set }
 const rooms = new Map();
 
@@ -328,4 +335,4 @@ wss.on('connection', (ws) => {
   ws.on('close', () => dropConnection(ws));
 });
 
-server.listen(PORT, () => console.log(`Tateti en http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Tateti en http://localhost:${PORT}  (datos en ${process.env.DATA_DIR || path.join(__dirname, 'data')})`));

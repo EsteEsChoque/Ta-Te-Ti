@@ -88,3 +88,6 @@ Si un jugador pierde la conexión o cierra/recarga la página en plena partida o
 
 ## Servidor en tu PC con la página en Vercel
 Ver `SERVIDOR-EN-MI-PC.md` (túneles, `?server=`, `ALLOWED_ORIGINS`, `/health`).
+
+### Ver la base de datos
+`node ver-datos.js` (resumen), `node ver-datos.js --vivo` (se actualiza solo) o `--json`. Nunca muestra las claves secretas.
